@@ -14,38 +14,32 @@ public struct ForensicDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
                 
                 // HEADER
-                HStack {
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Incident: \(incident.id)")
+                        Text(incident.reason.prefix(1).uppercased() + incident.reason.dropFirst())
                             .font(.title2.bold())
-                        Text("Agent: \(incident.actor.agentId) | Process: \(incident.actor.process)")
+                        Text("\(incident.actor.agentId) · process \(incident.actor.process)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text("Workspace: \(incident.cmux.workspaceId) | Surface: \(incident.cmux.surfaceId)")
+                        Text("\(incident.id) · rule \(incident.ruleId ?? "none") · \(incident.cmux.workspaceId), \(incident.cmux.surfaceId)")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 6) {
-                        Text(incident.state.rawValue.replacingOccurrences(of: "_", with: " ").uppercased())
-                            .font(.caption.bold())
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(stateColor.opacity(0.2))
-                            .foregroundStyle(stateColor)
-                            .clipShape(Capsule())
-                        
-                        Text("PGID: \(incident.pgid)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(incident.state.label)
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(stateColor.opacity(0.2))
+                        .foregroundStyle(stateColor)
+                        .clipShape(Capsule())
                 }
                 
                 Divider()
                 
                 // FORENSIC DATA
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Capability Requested").font(.headline)
+                    Text("Request").font(.headline)
                     Text(incident.request.capability)
                         .font(.system(.body, design: .monospaced))
                         .padding()
@@ -54,21 +48,14 @@ public struct ForensicDetailView: View {
                         .foregroundStyle(.blue)
                         .cornerRadius(8)
                     
-                    Text("Payload").font(.headline).padding(.top, 10)
+                    Text("Content").font(.headline).padding(.top, 10)
                     Text(incident.request.payload)
+                        .textSelection(.enabled)
                         .font(.system(.body, design: .monospaced))
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.black.opacity(0.8))
                         .foregroundStyle(.green)
-                        .cornerRadius(8)
-                    
-                    Text("Context").font(.headline).padding(.top, 10)
-                    Text("CWD: \(incident.request.cwd)")
-                        .font(.system(.subheadline, design: .monospaced))
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.gray.opacity(0.1))
                         .cornerRadius(8)
                     
                     Text("Evidence").font(.headline).padding(.top, 10)
@@ -97,7 +84,7 @@ public struct ForensicDetailView: View {
                         }
                         
                         if incident.allowedActions.contains(.continueWatched) {
-                            actionButton("Continue Watched", icon: "eye.fill", color: .blue) {
+                            actionButton("Looks Fine", icon: "eye.fill", color: .blue) {
                                 apply(.continueWatched)
                             }
                             .keyboardShortcut("w", modifiers: [.command, .shift])
@@ -113,7 +100,7 @@ public struct ForensicDetailView: View {
                         Spacer()
                         
                         if incident.allowedActions.contains(.kill) {
-                            actionButton("KILL", icon: "xmark.octagon.fill", color: .red) {
+                            actionButton("Kill Agent", icon: "xmark.octagon.fill", color: .red) {
                                 apply(.kill)
                             }
                             .keyboardShortcut("k", modifiers: [.command])
@@ -127,7 +114,7 @@ public struct ForensicDetailView: View {
                 } else {
                     HStack {
                         Image(systemName: "info.circle.fill")
-                        Text("No pending decisions available for this state.")
+                        Text("Nothing left to decide.")
                     }
                     .foregroundStyle(.secondary)
                     .padding()

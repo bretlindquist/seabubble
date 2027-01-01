@@ -21,7 +21,7 @@ public final class DaemonControlClient: ObservableObject {
     private let maxFrameSize = 1_048_576
     
     private weak var bus: DecisionBus?
-    private let isDemo: Bool
+    public let isDemo: Bool
     
     /// In a demo nothing is connected, and decisions only change the screen.
     public init(bus: DecisionBus, isDemo: Bool = false) {

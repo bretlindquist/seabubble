@@ -10,6 +10,11 @@ public struct MainDashboardView: View {
     public init() {}
     
     public var body: some View {
+        // The window can open after the first request arrived.
+        content.onAppear { selectedIncidentId = selectedIncidentId ?? bus.waiting?.id }
+    }
+
+    private var content: some View {
         NavigationSplitView {
             SidebarView(selectedIncidentId: $selectedIncidentId)
                 .frame(minWidth: 280)
@@ -40,7 +45,7 @@ public struct MainDashboardView: View {
                     Circle()
                         .fill(connectionColor)
                         .frame(width: 8, height: 8)
-                    Text(daemonClient.connectionState.rawValue.capitalized)
+                    Text(daemonClient.isDemo ? "Demo" : daemonClient.connectionState.rawValue.capitalized)
                         .font(.system(.subheadline, design: .monospaced))
                 }
                 .padding(.horizontal, 10)

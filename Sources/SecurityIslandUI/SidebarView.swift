@@ -13,7 +13,7 @@ public struct SidebarView: View {
         ScrollViewReader { proxy in
             List(selection: $selectedIncidentId) {
                 Section("Requests") {
-                    ForEach(bus.incidents) { incident in
+                    ForEach(bus.incidents.reversed()) { incident in
                         NavigationLink(value: incident.id) {
                             HStack {
                                 Circle()
@@ -21,18 +21,21 @@ public struct SidebarView: View {
                                     .frame(width: 10, height: 10)
                                 
                                 VStack(alignment: .leading) {
-                                    Text(incident.actor.agentId)
-                                        .font(.headline)
-                                    Text(incident.state.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
+                                    Text(incident.request.payload)
+                                        .font(.system(.body, design: .monospaced))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                    Text("\(incident.state.label) · \(incident.actor.agentId)")
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
                                 
                                 Spacer()
                                 
-                                Text("Risk: \(incident.risk)")
+                                Text("\(incident.risk)")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(incident.risk > 80 ? .red : .secondary)
+                                    .help("Risk, from 0 to 100")
                             }
                         }
                         .id(incident.id)
