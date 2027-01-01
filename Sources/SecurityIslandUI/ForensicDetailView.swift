@@ -49,7 +49,7 @@ public struct ForensicDetailView: View {
                         .cornerRadius(8)
                     
                     Text("Content").font(.headline).padding(.top, 10)
-                    Text(incident.request.payload)
+                    Text(incident.request.payload.trimmingCharacters(in: .newlines))
                         .textSelection(.enabled)
                         .font(.system(.body, design: .monospaced))
                         .padding()
