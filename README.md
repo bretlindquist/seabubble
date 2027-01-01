@@ -26,7 +26,7 @@ sh /tmp/x                                 # and then another
 
 ## Try it
 
-You need macOS 13 or later, [Rust](https://rustup.rs) and Xcode 16 or later. Neither cmux nor an agent is needed for the demo, which uses stand-ins for both.
+You need macOS 13 or later, [Rust](https://rustup.rs) 1.97 or later and Xcode 16 or later. If the build stops because your Rust is too old, run `rustup update stable`. Neither cmux nor an agent is needed for the demo, which uses stand-ins for both.
 
 ```sh
 swift run SecurityIslandApp     # the app
