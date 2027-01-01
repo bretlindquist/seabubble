@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-set -e
+# Builds the demo plugin and installs it for the daemon to load at startup.
+# Needs: rustup target add wasm32-unknown-unknown
+set -euo pipefail
+cd "$(dirname "$0")"
 
-# Build the plugin using the wasm32-unknown-unknown target
-cargo build --target wasm32-unknown-unknown --release
-
-# Ensure plugins directory exists in ~/.seabubble
-mkdir -p ~/.seabubble/plugins/
-
-# Copy the compiled .wasm file
-cp target/wasm32-unknown-unknown/release/demo_scanner.wasm ~/.seabubble/plugins/demo-scanner.wasm
-
-echo "Successfully built demo-scanner.wasm and copied to ~/.seabubble/plugins/"
+cargo build --locked --release --target wasm32-unknown-unknown
+mkdir -p ~/.seabubble/plugins
+cp target/wasm32-unknown-unknown/release/demo_scanner.wasm ~/.seabubble/plugins/
+echo "Installed demo_scanner.wasm. Restart security-islandd to load it."

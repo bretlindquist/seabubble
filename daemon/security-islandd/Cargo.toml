@@ -13,7 +13,7 @@ uuid.workspace = true
 shared = { path = "../shared" }
 regex = "1.10"
 plugin-api = { path = "../plugin-api" }
-extism = "1.21.0"
+extism = { version = "1.42", default-features = false, features = ["wasmtime-default-features"] }
 
 [dev-dependencies]
 agent-launcher = { path = "../agent-launcher" }
