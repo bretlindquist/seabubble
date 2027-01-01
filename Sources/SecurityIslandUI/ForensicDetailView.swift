@@ -14,38 +14,32 @@ public struct ForensicDetailView: View {
             VStack(alignment: .leading, spacing: 20) {
                 
                 // HEADER
-                HStack {
+                HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Incident: \(incident.id)")
+                        Text(incident.reason.prefix(1).uppercased() + incident.reason.dropFirst())
                             .font(.title2.bold())
-                        Text("Agent: \(incident.actor.agentId) | Process: \(incident.actor.process)")
+                        Text("\(incident.actor.agentId) · process \(incident.actor.process)")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                        Text("Workspace: \(incident.cmux.workspaceId) | Surface: \(incident.cmux.surfaceId)")
+                        Text("\(incident.id) · rule \(incident.ruleId ?? "none") · \(incident.cmux.workspaceId), \(incident.cmux.surfaceId)")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 6) {
-                        Text(incident.state.rawValue.replacingOccurrences(of: "_", with: " ").uppercased())
-                            .font(.caption.bold())
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(stateColor.opacity(0.2))
-                            .foregroundStyle(stateColor)
-                            .clipShape(Capsule())
-                        
-                        Text("PGID: \(incident.pgid)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(incident.state.label)
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(stateColor.opacity(0.2))
+                        .foregroundStyle(stateColor)
+                        .clipShape(Capsule())
                 }
                 
                 Divider()
                 
                 // FORENSIC DATA
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Capability Requested").font(.headline)
+                    Text("Request").font(.headline)
                     Text(incident.request.capability)
                         .font(.system(.body, design: .monospaced))
                         .padding()
@@ -54,21 +48,14 @@ public struct ForensicDetailView: View {
                         .foregroundStyle(.blue)
                         .cornerRadius(8)
                     
-                    Text("Payload").font(.headline).padding(.top, 10)
-                    Text(incident.request.payload)
+                    Text("Content").font(.headline).padding(.top, 10)
+                    Text(incident.request.payload.trimmingCharacters(in: .newlines))
+                        .textSelection(.enabled)
                         .font(.system(.body, design: .monospaced))
                         .padding()
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.black.opacity(0.8))
                         .foregroundStyle(.green)
-                        .cornerRadius(8)
-                    
-                    Text("Context").font(.headline).padding(.top, 10)
-                    Text("CWD: \(incident.request.cwd)")
-                        .font(.system(.subheadline, design: .monospaced))
-                        .padding()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.gray.opacity(0.1))
                         .cornerRadius(8)
                     
                     Text("Evidence").font(.headline).padding(.top, 10)
@@ -81,65 +68,72 @@ public struct ForensicDetailView: View {
                         }
                     }
                 }
-                
-                Divider()
-                
-                // DECISION ACTIONS
-                if incident.state == .pendingDecision || incident.state == .watch {
-                    Text(incident.state == .pendingDecision ? "Waiting for your decision" : "Already forwarded").font(.headline)
-                    
-                    HStack(spacing: 16) {
-                        if incident.allowedActions.contains(.allowOnce) {
-                            actionButton("Allow Once", icon: "checkmark.seal.fill", color: .green) {
-                                apply(.allowOnce)
-                            }
-                            .keyboardShortcut("a", modifiers: [.command])
-                        }
-                        
-                        if incident.allowedActions.contains(.continueWatched) {
-                            actionButton("Continue Watched", icon: "eye.fill", color: .blue) {
-                                apply(.continueWatched)
-                            }
-                            .keyboardShortcut("w", modifiers: [.command, .shift])
-                        }
-                        
-                        if incident.allowedActions.contains(.deny) {
-                            actionButton("Deny", icon: "hand.raised.fill", color: .orange) {
-                                apply(.deny)
-                            }
-                            .keyboardShortcut("d", modifiers: [.command])
-                        }
-                        
-                        Spacer()
-                        
-                        if incident.allowedActions.contains(.kill) {
-                            actionButton("KILL", icon: "xmark.octagon.fill", color: .red) {
-                                apply(.kill)
-                            }
-                            .keyboardShortcut("k", modifiers: [.command])
-                        }
-                    }
-
-                    if let error = daemonClient.lastIncidentError(for: incident.id) {
-                        Label(error, systemImage: "exclamationmark.circle.fill")
-                            .foregroundStyle(.red)
-                    }
-                } else {
-                    HStack {
-                        Image(systemName: "info.circle.fill")
-                        Text("No pending decisions available for this state.")
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding()
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(8)
-                }
-                
             }
             .padding()
         }
+        // Always in view, however long the request is.
+        .safeAreaInset(edge: .bottom, spacing: 0) { decision }
     }
-    
+
+    private var decision: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if incident.state == .pendingDecision || incident.state == .watch {
+                Text(incident.state == .pendingDecision ? "Waiting for your decision" : "Already forwarded").font(.headline)
+                
+                HStack(spacing: 16) {
+                    if incident.allowedActions.contains(.allowOnce) {
+                        actionButton("Allow Once", icon: "checkmark.seal.fill", color: .green) {
+                            apply(.allowOnce)
+                        }
+                        // Not Command-A. That is a habit, and this can't be undone.
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                    }
+                    
+                    if incident.allowedActions.contains(.continueWatched) {
+                        actionButton("Looks Fine", icon: "eye.fill", color: .blue) {
+                            apply(.continueWatched)
+                        }
+                        .keyboardShortcut("w", modifiers: [.command, .shift])
+                    }
+                    
+                    if incident.allowedActions.contains(.deny) {
+                        actionButton("Deny", icon: "hand.raised.fill", color: .orange) {
+                            apply(.deny)
+                        }
+                        .keyboardShortcut("d", modifiers: [.command])
+                    }
+                    
+                    Spacer()
+                    
+                    if incident.allowedActions.contains(.kill) {
+                        actionButton("Kill Agent", icon: "xmark.octagon.fill", color: .red) {
+                            apply(.kill)
+                        }
+                        .keyboardShortcut("k", modifiers: [.command])
+                    }
+                }
+
+                if let error = daemonClient.lastIncidentError(for: incident.id) {
+                    Label(error, systemImage: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                }
+            } else {
+                HStack {
+                    Image(systemName: "info.circle.fill")
+                    Text("Nothing left to decide.")
+                }
+                .foregroundStyle(.secondary)
+                .padding()
+                .background(Color.gray.opacity(0.1))
+                .cornerRadius(8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
     private var stateColor: Color {
         if incident.state == .killed || incident.state == .denied { return .gray }
         if incident.state == .safe || incident.state == .resolvedAllowed { return .green }

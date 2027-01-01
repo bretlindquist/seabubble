@@ -9,6 +9,19 @@ public enum IncidentState: String, Codable {
     case denied
     case killed
     case error
+
+    public var label: String {
+        switch self {
+        case .safe: return "Safe"
+        case .watch: return "Forwarded"
+        case .pendingDecision: return "Waiting for you"
+        case .resolvedAllowed: return "Allowed"
+        case .continuedWatched: return "Seen"
+        case .denied: return "Denied"
+        case .killed: return "Agent ended"
+        case .error: return "Error"
+        }
+    }
 }
 
 public enum Severity: String, Codable, Comparable {

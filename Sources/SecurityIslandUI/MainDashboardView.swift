@@ -3,13 +3,17 @@ import SecurityIslandCore
 
 public struct MainDashboardView: View {
     @EnvironmentObject var bus: DecisionBus
-    @EnvironmentObject var userService: SystemUserService
     @EnvironmentObject var daemonClient: DaemonControlClient
     @State private var selectedIncidentId: String?
     
     public init() {}
     
     public var body: some View {
+        // The window can open after the first request arrived.
+        content.onAppear { selectedIncidentId = selectedIncidentId ?? bus.waiting?.id }
+    }
+
+    private var content: some View {
         NavigationSplitView {
             SidebarView(selectedIncidentId: $selectedIncidentId)
                 .frame(minWidth: 280)
@@ -40,7 +44,7 @@ public struct MainDashboardView: View {
                     Circle()
                         .fill(connectionColor)
                         .frame(width: 8, height: 8)
-                    Text(daemonClient.connectionState.rawValue.capitalized)
+                    Text(daemonClient.isDemo ? "Demo" : daemonClient.connectionState.rawValue.capitalized)
                         .font(.system(.subheadline, design: .monospaced))
                 }
                 .padding(.horizontal, 10)
@@ -48,26 +52,6 @@ public struct MainDashboardView: View {
                 .background(Color(NSColor.controlBackgroundColor))
                 .clipShape(Capsule())
                 .help(daemonClient.lastError ?? "Security Island daemon connection")
-            }
-            
-            ToolbarItem(placement: .status) {
-                HStack {
-                    Image(systemName: userService.isVisible ? "lock.open.fill" : "lock.fill")
-                        .foregroundStyle(userService.isVisible ? .red : .green)
-                        .imageScale(.small)
-                    Text(userService.displayUsername)
-                        .font(.system(.subheadline, design: .monospaced))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(NSColor.controlBackgroundColor))
-                .clipShape(Capsule())
-                .onTapGesture {
-                    withAnimation(.snappy) {
-                        userService.toggleVisibility()
-                    }
-                }
-                .help("Click to reveal/hide Host OS Identity")
             }
         }
     }
