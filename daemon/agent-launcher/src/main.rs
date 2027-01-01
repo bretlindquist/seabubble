@@ -17,7 +17,10 @@ fn main() -> Result<()> {
     let target_executable = &args[1];
     let target_args = &args[2..];
 
-    println!("🚀 Security Island Agent Launcher starting: {}", target_executable);
+    println!(
+        "🚀 Security Island Agent Launcher starting: {}",
+        target_executable
+    );
 
     let agent_id = Uuid::new_v4();
     let session_nonce = Uuid::new_v4().to_string();
@@ -45,7 +48,10 @@ fn main() -> Result<()> {
         pgid: None,
     };
 
-    register_with_daemon(uid, RegistrationMessage::RegisterAgent(identity_record.clone()))?;
+    register_with_daemon(
+        uid,
+        RegistrationMessage::RegisterAgent(identity_record.clone()),
+    )?;
 
     let mut child = Command::new(target_executable)
         .args(target_args)
@@ -63,9 +69,15 @@ fn main() -> Result<()> {
     let child_pid = child.id();
     identity_record.pid = Some(child_pid);
     identity_record.pgid = Some(child_pid);
-    register_with_daemon(uid, RegistrationMessage::AgentStarted(identity_record.clone()))?;
+    register_with_daemon(
+        uid,
+        RegistrationMessage::AgentStarted(identity_record.clone()),
+    )?;
 
-    println!("🛡️  Agent {} spawned successfully with PID/PGID: {}", agent_id, child_pid);
+    println!(
+        "🛡️  Agent {} spawned successfully with PID/PGID: {}",
+        agent_id, child_pid
+    );
 
     let status = child.wait()?;
     println!("🛑 Agent {} exited with status: {}", agent_id, status);
@@ -77,8 +89,12 @@ fn main() -> Result<()> {
 
 fn register_with_daemon(uid: u32, message: RegistrationMessage) -> Result<()> {
     let registration_socket = format!("/tmp/security-island/{}/registration.sock", uid);
-    let mut stream = UnixStream::connect(&registration_socket)
-        .with_context(|| format!("Failed to connect to daemon registration socket: {}", registration_socket))?;
+    let mut stream = UnixStream::connect(&registration_socket).with_context(|| {
+        format!(
+            "Failed to connect to daemon registration socket: {}",
+            registration_socket
+        )
+    })?;
 
     let mut frame = serde_json::to_vec(&message)?;
     frame.push(b'\n');
@@ -91,7 +107,9 @@ fn register_with_daemon(uid: u32, message: RegistrationMessage) -> Result<()> {
         .context("Failed to decode daemon registration acknowledgement")?;
 
     if !ack.accepted {
-        anyhow::bail!(ack.message.unwrap_or_else(|| "Daemon rejected registration".to_string()));
+        anyhow::bail!(ack
+            .message
+            .unwrap_or_else(|| "Daemon rejected registration".to_string()));
     }
 
     Ok(())

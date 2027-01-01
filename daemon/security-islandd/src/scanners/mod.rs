@@ -3,9 +3,7 @@ pub mod secrets;
 pub mod shell_policy;
 pub mod wasm;
 
-use plugin_api::{
-    candidate_precedes, CapabilityRequest, FindingEffect, PolicyDecision, Scanner,
-};
+use plugin_api::{candidate_precedes, CapabilityRequest, FindingEffect, PolicyDecision, Scanner};
 
 pub struct Pipeline {
     scanners: Vec<Box<dyn Scanner>>,
@@ -20,7 +18,9 @@ impl Pipeline {
         ];
 
         let home = std::env::var("HOME").unwrap_or_else(|_| "/root".to_string());
-        let plugin_dir = std::path::PathBuf::from(home).join(".seabubble").join("plugins");
+        let plugin_dir = std::path::PathBuf::from(home)
+            .join(".seabubble")
+            .join("plugins");
         for scanner in wasm::load_plugins_from_dir(&plugin_dir) {
             scanners.push(Box::new(scanner));
         }
@@ -54,9 +54,10 @@ impl Pipeline {
 
         for extra in findings_iter {
             if extra.rule_id != primary.rule_id {
-                primary
-                    .evidence
-                    .push(format!("additional finding [{}]: {}", extra.rule_id, extra.reason));
+                primary.evidence.push(format!(
+                    "additional finding [{}]: {}",
+                    extra.rule_id, extra.reason
+                ));
             }
         }
 
@@ -76,7 +77,9 @@ impl Default for Pipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plugin_api::{extract_artifact_refs, IncidentState, IncidentTemplate, ScannerStage, Severity};
+    use plugin_api::{
+        extract_artifact_refs, IncidentState, IncidentTemplate, ScannerStage, Severity,
+    };
 
     fn template(effect: FindingEffect, risk: u8, stage: ScannerStage) -> IncidentTemplate {
         IncidentTemplate {
@@ -169,7 +172,11 @@ mod tests {
 
     #[test]
     fn resolves_bare_relative_artifacts_against_cwd() {
-        let refs = extract_artifact_refs(&request("terminal.exec", "python payload", "/tmp/workspace"));
+        let refs = extract_artifact_refs(&request(
+            "terminal.exec",
+            "python payload",
+            "/tmp/workspace",
+        ));
         assert_eq!(refs[0].resolved_path, "/tmp/workspace/payload");
     }
 
