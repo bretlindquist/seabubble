@@ -81,9 +81,11 @@ public final class DaemonControlClient: ObservableObject {
     }
 
     private func receiveLoop() {
-        connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+        guard let connection else { return }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             MainActor.assumeIsolated {
-                guard let self else { return }
+                // Cancelling also ends here. By then there may be a new one.
+                guard let self, self.connection === connection else { return }
                 if let data {
                     self.appendReceived(data)
                 }
