@@ -30,7 +30,7 @@ pub struct Daemon {
     config: Config,
     audit: AuditLog,
     incidents: Incidents,
-    agents: registration::Agents,
+    launchers: registration::Launchers,
     pipeline: Arc<Pipeline>,
     typing: typing::Typing,
 }
@@ -56,7 +56,7 @@ pub async fn run(config: Config, pipeline: Pipeline) -> Result<()> {
         audit: AuditLog::open(&config.audit_log)
             .with_context(|| format!("cannot open {}", config.audit_log.display()))?,
         incidents: Incidents::default(),
-        agents: registration::Agents::default(),
+        launchers: registration::Launchers::default(),
         pipeline: Arc::new(pipeline),
         typing: typing::Typing::default(),
         config,

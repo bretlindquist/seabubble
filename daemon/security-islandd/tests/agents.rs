@@ -143,6 +143,28 @@ async fn an_agent_cannot_approve_requests() {
 }
 
 #[tokio::test]
+async fn an_agent_cannot_approve_requests_before_it_is_reported() {
+    let harness = Harness::start().await;
+    let mut launcher = Connection::open(&harness.config.registration_socket()).await;
+    launcher
+        .send_line(r#"{"type":"register","program":"slow"}"#)
+        .await;
+    let socket = launcher.receive().await["socket_path"].clone();
+
+    // A real launcher would now report the process. This one is too slow.
+    let mut agent = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "agent_process"])
+        .env("SI_TEST_ROLE", "approve")
+        .env("CMUX_SOCKET_PATH", socket.as_str().unwrap())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let status = tokio::task::spawn_blocking(move || agent.wait().unwrap());
+    let code = status.await.unwrap().code();
+    assert_eq!(code, Some(DISCONNECTED.into()));
+}
+
+#[tokio::test]
 async fn another_process_cannot_use_an_agents_socket() {
     let mut harness = Harness::start().await;
     let mut dashboard = harness.dashboard().await;
@@ -152,7 +174,8 @@ async fn another_process_cannot_use_an_agents_socket() {
 
     let socket = harness.config.runtime_dir.join(format!("{name}.sock"));
     let mut outsider = Connection::open(&socket).await;
-    outsider.send_text("x", "ls\n").await;
+    let request = r#"{"id":1,"method":"surface.send_text","params":{"text":"ls\n"}}"#;
+    assert!(outsider.is_cut_off(request).await);
     harness.assert_nothing_reached_cmux().await;
 
     let id = incident["incident_id"].as_str().unwrap();

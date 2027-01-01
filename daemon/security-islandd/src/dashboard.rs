@@ -12,7 +12,7 @@ use tokio::net::UnixStream;
 
 pub async fn serve(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()> {
     let pid = peer::identify(&stream, daemon.uid)?;
-    if daemon.agents.started(pid) {
+    if daemon.launchers.started(pid) {
         daemon
             .audit
             .record("refused", None, None, "an agent tried to approve requests");
