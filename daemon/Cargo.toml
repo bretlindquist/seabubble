@@ -3,8 +3,8 @@ members = [
     "security-islandd",
     "agent-launcher",
     "shared",
-    "fake-control-demo"
-, "plugin-api"]
+    "plugin-api",
+]
 resolver = "2"
 
 [workspace.dependencies]

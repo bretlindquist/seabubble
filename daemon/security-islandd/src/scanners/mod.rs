@@ -76,7 +76,7 @@ impl Default for Pipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plugin_api::{extract_artifact_refs, IncidentState, ScannerStage, Severity};
+    use plugin_api::{extract_artifact_refs, IncidentState, IncidentTemplate, ScannerStage, Severity};
 
     fn template(effect: FindingEffect, risk: u8, stage: ScannerStage) -> IncidentTemplate {
         IncidentTemplate {
