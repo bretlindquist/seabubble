@@ -1,62 +1,98 @@
+//! What every scanner takes and returns.
+
 use std::path::{Component, Path, PathBuf};
 
 pub use shared::{control::AllowedAction, CapabilityRequest, IncidentState, Severity};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum ScannerStage {
-    PreForwardBlocking,
-    PreForwardFast,
-    ArtifactInspect,
-}
-
+/// What a finding does to the request. `Hold` outranks `Watch`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FindingEffect {
+    /// Forward it, and show it.
     Watch,
-    Block,
+    /// Keep it until a person decides.
+    Hold,
 }
 
 #[derive(Debug)]
 pub enum PolicyDecision {
-    Allow { reason: &'static str },
+    Allow,
     Watch(IncidentTemplate),
-    Block(IncidentTemplate),
+    Hold(IncidentTemplate),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArtifactRef {
     pub original: String,
     pub resolved_path: String,
-    pub source_capability: String,
 }
 
+/// One thing a scanner found. The daemon adds who asked and when.
 #[derive(Debug)]
 pub struct IncidentTemplate {
-    pub stage: ScannerStage,
-    pub state: IncidentState,
-    pub severity: Severity,
-    pub reason: &'static str,
-    pub rule_id: &'static str,
+    pub effect: FindingEffect,
+    pub rule_id: String,
+    /// 0 to 100. Only orders findings; the effect decides what happens.
     pub risk: u8,
+    pub reason: String,
     pub evidence: Vec<String>,
     pub regex: Option<String>,
     pub bash_ast: Option<String>,
     pub magika: Option<String>,
-    pub allowed_actions: Vec<AllowedAction>,
 }
 
 pub trait Scanner: Send + Sync {
-    fn scan(&self, req: &CapabilityRequest) -> Vec<IncidentTemplate>;
+    fn scan(&self, request: &CapabilityRequest) -> Vec<IncidentTemplate>;
 }
 
 impl IncidentTemplate {
-    pub fn effect(&self) -> FindingEffect {
-        match self.state {
-            IncidentState::PendingDecision => FindingEffect::Block,
-            _ => FindingEffect::Watch,
+    pub fn new(
+        effect: FindingEffect,
+        rule_id: impl Into<String>,
+        risk: u8,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self {
+            effect,
+            rule_id: rule_id.into(),
+            risk,
+            reason: reason.into(),
+            evidence: Vec::new(),
+            regex: None,
+            bash_ast: None,
+            magika: None,
+        }
+    }
+
+    pub fn state(&self) -> IncidentState {
+        match self.effect {
+            FindingEffect::Hold => IncidentState::PendingDecision,
+            FindingEffect::Watch => IncidentState::Watch,
+        }
+    }
+
+    pub fn severity(&self) -> Severity {
+        match self.risk {
+            95.. => Severity::Critical,
+            75..=94 => Severity::High,
+            50..=74 => Severity::Medium,
+            _ => Severity::Low,
+        }
+    }
+
+    pub fn allowed_actions(&self) -> Vec<AllowedAction> {
+        match self.effect {
+            FindingEffect::Hold => vec![
+                AllowedAction::AllowOnce,
+                AllowedAction::Deny,
+                AllowedAction::Kill,
+            ],
+            // It was already forwarded, so there is nothing left to refuse.
+            FindingEffect::Watch => vec![AllowedAction::ContinueWatched, AllowedAction::Kill],
         }
     }
 }
 
+/// Finds the files a command names, so their content can be checked.
 pub fn extract_artifact_refs(req: &CapabilityRequest) -> Vec<ArtifactRef> {
     if !matches!(
         req.capability.as_str(),
@@ -91,7 +127,6 @@ pub fn extract_artifact_refs(req: &CapabilityRequest) -> Vec<ArtifactRef> {
         refs.push(ArtifactRef {
             original: candidate.to_string(),
             resolved_path: resolved,
-            source_capability: req.capability.clone(),
         });
     }
 
@@ -143,7 +178,10 @@ fn looks_like_artifact_arg(token: &str, command: Option<&str>) -> bool {
 }
 
 fn resolve_path(cwd: &str, token: &str) -> String {
-    if token.starts_with('~') || token.starts_with('/') {
+    if let (Some(rest), Some(home)) = (token.strip_prefix("~/"), std::env::var_os("HOME")) {
+        return Path::new(&home).join(rest).display().to_string();
+    }
+    if token.starts_with('/') {
         return token.to_string();
     }
 
@@ -168,18 +206,82 @@ fn normalize_path(path: &Path) -> PathBuf {
     normalized
 }
 
-pub fn candidate_precedes(candidate: &IncidentTemplate, current: &IncidentTemplate) -> bool {
-    (
-        candidate.effect(),
-        stage_rank(candidate.stage),
-        candidate.risk,
-    ) > (current.effect(), stage_rank(current.stage), current.risk)
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-fn stage_rank(stage: ScannerStage) -> u8 {
-    match stage {
-        ScannerStage::PreForwardFast => 0,
-        ScannerStage::ArtifactInspect => 1,
-        ScannerStage::PreForwardBlocking => 2,
+    fn request(capability: &str, payload: &str, cwd: &str) -> CapabilityRequest {
+        CapabilityRequest {
+            capability: capability.into(),
+            payload: payload.into(),
+            cwd: cwd.into(),
+        }
+    }
+
+    #[test]
+    fn resolves_relative_artifacts_against_cwd() {
+        let refs = extract_artifact_refs(&request(
+            "terminal.exec",
+            "chmod +x ./tool",
+            "/tmp/workspace",
+        ));
+        assert_eq!(refs[0].resolved_path, "/tmp/workspace/tool");
+    }
+
+    #[test]
+    fn resolves_parent_relative_artifacts_against_cwd() {
+        let refs = extract_artifact_refs(&request(
+            "terminal.read_file",
+            "cat ../config/.env",
+            "/tmp/workspace/app",
+        ));
+        assert_eq!(refs[0].resolved_path, "/tmp/workspace/config/.env");
+    }
+
+    #[test]
+    fn ignores_flags_and_operators() {
+        let refs = extract_artifact_refs(&request(
+            "terminal.exec",
+            "cat ./file.txt | grep token -n",
+            "/tmp/workspace",
+        ));
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].resolved_path, "/tmp/workspace/file.txt");
+    }
+
+    #[test]
+    fn ignores_urls() {
+        let refs = extract_artifact_refs(&request(
+            "terminal.exec",
+            "curl https://example.com/tool.sh",
+            "/tmp/workspace",
+        ));
+        assert!(refs.is_empty());
+    }
+
+    #[test]
+    fn resolves_bare_relative_artifacts_against_cwd() {
+        let refs = extract_artifact_refs(&request(
+            "terminal.exec",
+            "python payload",
+            "/tmp/workspace",
+        ));
+        assert_eq!(refs[0].resolved_path, "/tmp/workspace/payload");
+    }
+
+    #[test]
+    fn strips_attached_shell_punctuation() {
+        let refs = extract_artifact_refs(&request(
+            "terminal.exec",
+            "chmod +x ./tool;",
+            "/tmp/workspace",
+        ));
+        assert_eq!(refs[0].resolved_path, "/tmp/workspace/tool");
+    }
+
+    #[test]
+    fn returns_no_artifacts_for_ls() {
+        let refs = extract_artifact_refs(&request("terminal.exec", "ls -la", "/tmp/workspace"));
+        assert!(refs.is_empty());
     }
 }

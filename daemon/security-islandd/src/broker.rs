@@ -19,6 +19,9 @@ use tokio::sync::{mpsc, oneshot, Mutex};
 /// How long to wait for cmux's last replies after the client stops sending.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How much of a request a dashboard gets to see.
+const MAX_SHOWN: usize = 16_000;
+
 /// Who is on the other end of the socket.
 #[derive(Debug, Clone)]
 pub struct Client {
@@ -28,6 +31,17 @@ pub struct Client {
     /// Set for agents the launcher started. Only these are ever signalled: for
     /// any other client the group could include the user's own shell.
     pub group: Option<ProcessGroup>,
+}
+
+impl Client {
+    /// Whose command line this client is typing on. Each run of the cmux
+    /// command is a new process, so all unknown clients share one.
+    fn typist(&self) -> &str {
+        match self.group {
+            Some(_) => &self.name,
+            None => "unknown",
+        }
+    }
 }
 
 enum Verdict {
@@ -77,6 +91,9 @@ pub async fn serve(stream: UnixStream, client: Client, daemon: Arc<Daemon>) -> R
 
         match review(&daemon, &client, &frame, &mut gone).await {
             Verdict::Forward => {
+                if let Some(input) = frame.terminal_input() {
+                    daemon.typing.typed(client.typist(), &input);
+                }
                 let sent = match upstream.as_mut() {
                     Some(upstream) => upstream.write_all(&frame.to_line()).await.is_ok(),
                     None => false,
@@ -115,19 +132,25 @@ async fn review(
     frame: &Frame,
     gone: &mut oneshot::Receiver<()>,
 ) -> Verdict {
-    let request = frame.capability_request();
+    let mut request = frame.capability_request();
+    let mut scanned = request.clone();
+    if let Some(input) = frame.terminal_input() {
+        request.payload = daemon.typing.preview(client.typist(), &input);
+        // The user may have pressed Enter or cleared the line since, so check
+        // the new input by itself too.
+        scanned.payload = format!("{}\n{input}", request.payload);
+    }
 
     // Scanners can start a process or run a plugin, so keep them off the
     // async threads. If one panics, treat the request as unsafe.
-    let pipeline = daemon.pipeline.load_full();
-    let scanned = request.clone();
+    let pipeline = Arc::clone(&daemon.pipeline);
     let decision = tokio::task::spawn_blocking(move || pipeline.classify(&scanned)).await;
 
     let template = match decision {
-        Ok(PolicyDecision::Allow { reason }) => {
+        Ok(PolicyDecision::Allow) => {
             daemon
                 .audit
-                .record("allowed", Some(&client.name), None, reason);
+                .record("allowed", Some(&client.name), None, frame.method());
             return Verdict::Forward;
         }
         Ok(PolicyDecision::Watch(template)) => {
@@ -141,7 +164,7 @@ async fn review(
             daemon.incidents.watch(incident);
             return Verdict::Forward;
         }
-        Ok(PolicyDecision::Block(template)) => template,
+        Ok(PolicyDecision::Hold(template)) => template,
         Err(_) => {
             daemon
                 .audit
@@ -227,10 +250,18 @@ fn build_incident(
     daemon: &Daemon,
     client: &Client,
     frame: &Frame,
-    request: CapabilityRequest,
-    template: IncidentTemplate,
+    mut request: CapabilityRequest,
+    mut template: IncidentTemplate,
 ) -> Incident {
-    let mut allowed_actions = template.allowed_actions;
+    let length = request.payload.chars().count();
+    if length > MAX_SHOWN {
+        request.payload = request.payload.chars().take(MAX_SHOWN).collect();
+        let hidden = length - MAX_SHOWN;
+        // First, because what isn't shown matters most when approving.
+        let note = format!("{hidden} more characters are not shown here");
+        template.evidence.insert(0, note);
+    }
+    let mut allowed_actions = template.allowed_actions();
     if client.group.is_none() {
         // There is no agent process to end, only a request to refuse.
         allowed_actions.retain(|action| *action != AllowedAction::Kill);
@@ -251,11 +282,11 @@ fn build_incident(
         request,
         pid: client.pid,
         pgid: client.group.map_or(0, ProcessGroup::id),
-        state: template.state,
+        state: template.state(),
         risk: template.risk,
-        severity: template.severity,
-        reason: template.reason.to_string(),
-        rule_id: Some(template.rule_id.to_string()),
+        severity: template.severity(),
+        reason: template.reason,
+        rule_id: Some(template.rule_id),
         evidence: template.evidence,
         filter_results: FilterResults {
             regex: template.regex,

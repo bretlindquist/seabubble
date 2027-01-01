@@ -10,6 +10,7 @@ mod peer;
 mod process;
 mod registration;
 pub mod scanners;
+mod typing;
 
 use anyhow::{bail, Context, Result};
 use audit::AuditLog;
@@ -30,7 +31,8 @@ pub struct Daemon {
     audit: AuditLog,
     incidents: Incidents,
     agents: registration::Agents,
-    pipeline: arc_swap::ArcSwap<Pipeline>,
+    pipeline: Arc<Pipeline>,
+    typing: typing::Typing,
 }
 
 /// Binds the daemon's sockets and serves them until the process ends.
@@ -39,6 +41,10 @@ pub async fn run(config: Config, pipeline: Pipeline) -> Result<()> {
         .with_context(|| format!("cannot use {}", config.runtime_dir.display()))?;
     if config.upstream.starts_with(&config.runtime_dir) {
         bail!("{} is this daemon's own socket", config.upstream.display());
+    }
+    if let Some(folder) = config.audit_log.parent() {
+        std::fs::create_dir_all(folder)
+            .with_context(|| format!("cannot create {}", folder.display()))?;
     }
 
     let control = bind(&config.control_socket())?;
@@ -51,7 +57,8 @@ pub async fn run(config: Config, pipeline: Pipeline) -> Result<()> {
             .with_context(|| format!("cannot open {}", config.audit_log.display()))?,
         incidents: Incidents::default(),
         agents: registration::Agents::default(),
-        pipeline: arc_swap::ArcSwap::from_pointee(pipeline),
+        pipeline: Arc::new(pipeline),
+        typing: typing::Typing::default(),
         config,
     });
     daemon

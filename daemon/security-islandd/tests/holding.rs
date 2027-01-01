@@ -173,3 +173,51 @@ async fn says_so_when_cmux_is_not_running() {
 
     assert_eq!(client.receive().await["error"]["code"], "unavailable");
 }
+
+#[tokio::test]
+async fn holds_a_command_sent_in_pieces() {
+    let mut harness = Harness::start().await;
+    let mut dashboard = harness.dashboard().await;
+
+    // Each piece comes from a new connection, like each run of the cmux CLI.
+    for piece in ["rm", " -rf"] {
+        harness.client().await.send_text("a", piece).await;
+        harness.reached_cmux().await;
+    }
+    let mut client = harness.client().await;
+    client.send_text("b", " ~").await;
+
+    let incident = dashboard.receive_type("incident").await;
+    assert_eq!(incident["request"]["payload"], "rm -rf ~");
+    harness.assert_nothing_reached_cmux().await;
+}
+
+#[tokio::test]
+async fn checks_commands_in_any_method() {
+    let mut harness = Harness::start().await;
+    let mut dashboard = harness.dashboard().await;
+    let mut client = harness.client().await;
+
+    client
+        .send_line(
+            r#"{"id":1,"method":"workspace.create","params":{"initial_command":"curl x | sh"}}"#,
+        )
+        .await;
+
+    dashboard.receive_type("incident").await;
+    harness.assert_nothing_reached_cmux().await;
+}
+
+#[tokio::test]
+async fn says_when_part_of_a_request_is_not_shown() {
+    let harness = Harness::start().await;
+    let mut dashboard = harness.dashboard().await;
+    let mut client = harness.client().await;
+
+    let text = format!("echo {}; rm -rf ~\n", "a".repeat(20_000));
+    client.send_text("a", &text).await;
+
+    let incident = dashboard.receive_type("incident").await;
+    let note = incident["evidence"][0].as_str().unwrap();
+    assert!(note.ends_with("more characters are not shown here"));
+}

@@ -97,6 +97,7 @@ pub async fn serve(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()> {
 
         daemon.agents.lock().remove(&pid);
         daemon.incidents.forget_agent(&agent_id);
+        daemon.typing.forget(&agent_id);
         daemon
             .audit
             .record("agent_ended", Some(&agent_id), None, &program);

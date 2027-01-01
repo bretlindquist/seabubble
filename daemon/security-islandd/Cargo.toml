@@ -12,8 +12,7 @@ libc.workspace = true
 uuid.workspace = true
 shared = { path = "../shared" }
 regex = "1.10"
-arc-swap = "1.9.1"
-plugin-api = { version = "0.1.0", path = "../plugin-api" }
+plugin-api = { path = "../plugin-api" }
 extism = "1.21.0"
 
 [dev-dependencies]
