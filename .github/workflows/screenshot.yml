@@ -1,0 +1,25 @@
+name: Screenshot
+on:
+  push:
+    branches: [tmp/screenshot]
+jobs:
+  shot:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift build && swift test
+      - run: |
+          SECURITY_ISLAND_DEMO=1 .build/debug/SecurityIslandApp &
+          sleep 12
+          cat > /tmp/w.swift <<'S'
+          import CoreGraphics
+          let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
+          for w in l where (w[kCGWindowOwnerName as String] as? String) == "SecurityIslandApp" { print(w[kCGWindowNumber as String]!, w[kCGWindowBounds as String]!) }
+          S
+          swift /tmp/w.swift | tee /tmp/ids
+          ID=$(grep -oE '^[0-9]+' /tmp/ids | head -1)
+          screencapture -x -o -l "$ID" /tmp/w.png || true
+          screencapture -x /tmp/full.png
+          ls -la /tmp/*.png
+          sips -Z 1400 /tmp/w.png --out /tmp/w2.png || cp /tmp/full.png /tmp/w2.png
+          echo BEGINPNG; base64 -i /tmp/w2.png | fold -w 200; echo ENDPNG
