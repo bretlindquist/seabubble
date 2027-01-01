@@ -14,9 +14,7 @@ public struct MainDashboardView: View {
             SidebarView(selectedIncidentId: $selectedIncidentId)
                 .frame(minWidth: 280)
         } detail: {
-            if selectedIncidentId == "__plugin_settings__" {
-                PluginSettingsView()
-            } else if let id = selectedIncidentId, let incident = bus.incidents.first(where: { $0.id == id }) {
+            if let id = selectedIncidentId, let incident = bus.incidents.first(where: { $0.id == id }) {
                 ForensicDetailView(incident: incident)
             } else {
                 VStack(spacing: 24) {
@@ -27,7 +25,7 @@ public struct MainDashboardView: View {
                     VStack(spacing: 8) {
                         Text("Security Island")
                             .font(.title.bold())
-                        Text("Waiting for cmux telemetry...")
+                        Text("Requests that need a look will appear here.")
                             .font(.body)
                             .foregroundStyle(.secondary)
                     }

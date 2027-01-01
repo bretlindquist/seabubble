@@ -1,0 +1,4 @@
+{"type":"decision","payload":{"incident_id":"SI-000001","action":"allow_once"}}
+{"type":"decision","payload":{"incident_id":"SI-000001","action":"continue_watched"}}
+{"type":"decision","payload":{"incident_id":"SI-000001","action":"deny"}}
+{"type":"decision","payload":{"incident_id":"SI-000001","action":"kill"}}

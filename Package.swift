@@ -23,6 +23,10 @@ let package = Package(
         .target(
             name: "SecurityIslandUI",
             dependencies: ["SecurityIslandCore"]
+        ),
+        .testTarget(
+            name: "SecurityIslandCoreTests",
+            dependencies: ["SecurityIslandCore"]
         )
     ]
 )

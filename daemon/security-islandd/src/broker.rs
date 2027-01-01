@@ -261,7 +261,6 @@ fn build_incident(
             regex: template.regex,
             bash_ast: template.bash_ast,
             magika: template.magika,
-            llm: None,
         },
         created_at: crate::audit::now_rfc3339(),
         allowed_actions,

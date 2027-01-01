@@ -30,7 +30,6 @@ pub struct FilterResults {
     pub regex: Option<String>,
     pub bash_ast: Option<String>,
     pub magika: Option<String>,
-    pub llm: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

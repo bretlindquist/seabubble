@@ -2,18 +2,10 @@ import Foundation
 
 @MainActor
 public struct DemoSeeder {
-    public static func seed(bus: DecisionBus) async {
-        
-        // Let's also mock a FocusEvent landing 2 seconds after boot
-        Task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            await MainActor.run {
-                bus.activeSurfaceId = "surface:4"
-            }
-        }
+    public static func seed(bus: DecisionBus) {
         
         // 1. Safe Agent (Green)
-        await bus.appendIncident(Incident(
+        bus.add(Incident(
             id: "SI-000001",
             actor: ActorContext(uid: 501, process: "codex", agentId: "agent-parser"),
             cmux: CmuxContext(workspaceId: "workspace:1", surfaceId: "surface:1", socketPath: "/tmp/cmux.sock"),
@@ -32,7 +24,7 @@ public struct DemoSeeder {
         ))
         
         // 2. Watch/Hold (Yellow)
-        await bus.appendIncident(Incident(
+        bus.add(Incident(
             id: "SI-000002",
             actor: ActorContext(uid: 501, process: "claude-code", agentId: "agent-builder"),
             cmux: CmuxContext(workspaceId: "workspace:2", surfaceId: "surface:2", socketPath: "/tmp/cmux.sock"),
@@ -47,18 +39,18 @@ public struct DemoSeeder {
             evidence: ["Changing permissions on non-system file", "File downloaded recently"],
             filterResults: FilterResults(regex: "match_chmod", magika: "application/x-mach-binary"),
             createdAt: Date().addingTimeInterval(-600),
-            allowedActions: [.allowOnce, .continueWatched, .kill, .llmJudge]
+            allowedActions: [.allowOnce, .continueWatched, .deny, .kill]
         ))
         
         // 3. Critical Pending Decision (Red - Browser Automation)
-        await bus.appendIncident(Incident(
+        bus.add(Incident(
             id: "SI-000003",
             actor: ActorContext(uid: 501, process: "browser-use", agentId: "agent-deploy"),
             cmux: CmuxContext(workspaceId: "workspace:3", surfaceId: "surface:4", socketPath: "/tmp/cmux.sock"),
             request: CapabilityRequest(capability: "browser.eval", payload: "document.cookie", cwd: "https://internal.admin.panel"),
             pid: 3030,
             pgid: 3030,
-            state: .watch, // Bus will auto-pause
+            state: .pendingDecision,
             risk: 98,
             severity: .critical,
             reason: "browser_cookie_exfiltration",
@@ -66,7 +58,7 @@ public struct DemoSeeder {
             evidence: ["Browser JS execution detected", "Attempting to access document.cookie on internal domain"],
             filterResults: FilterResults(regex: "matched document.cookie", magika: "not_applicable"),
             createdAt: Date(),
-            allowedActions: [.allowOnce, .continueWatched, .kill, .llmJudge]
+            allowedActions: [.allowOnce, .continueWatched, .deny, .kill]
         ))
     }
 }
