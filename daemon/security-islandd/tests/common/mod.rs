@@ -117,6 +117,15 @@ impl Connection {
         self.writer.write_all(line.as_bytes()).await.unwrap();
     }
 
+    /// Whether the daemon hangs up on a request instead of answering it. It
+    /// may do so before the request is even written.
+    pub async fn is_cut_off(&mut self, line: &str) -> bool {
+        let _ = self.writer.write_all(format!("{line}\n").as_bytes()).await;
+        let mut reply = String::new();
+        let read = tokio::time::timeout(SOON, self.reader.read_line(&mut reply)).await;
+        matches!(read, Ok(Ok(0) | Err(_)))
+    }
+
     pub async fn send_text(&mut self, id: &str, text: &str) {
         let frame = json!({"id": id, "method": "surface.send_text", "params": {"text": text}});
         self.send_line(&frame.to_string()).await;
