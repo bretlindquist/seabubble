@@ -6,7 +6,6 @@ use crate::process::ProcessGroup;
 use crate::{bind, peer, Daemon};
 use anyhow::{bail, Context, Result};
 use shared::{LauncherMessage, LauncherReply};
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -15,20 +14,40 @@ use tokio::sync::watch;
 
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The process IDs of running agents.
+/// The process IDs of the launchers that are connected.
+///
+/// Not those of their agents: an agent runs for a moment before its launcher
+/// can report it, and could approve requests in that moment.
 #[derive(Default)]
-pub struct Agents(Mutex<HashSet<i32>>);
+pub struct Launchers(Mutex<Vec<i32>>);
 
-impl Agents {
-    /// Whether a process belongs to an agent this daemon watches.
+impl Launchers {
+    /// Whether a launcher started this process, directly or not.
     pub fn started(&self, pid: i32) -> bool {
         self.lock()
             .iter()
-            .any(|agent| peer::descends_from(pid, *agent))
+            .any(|launcher| pid != *launcher && peer::descends_from(pid, *launcher))
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashSet<i32>> {
+    /// Counts until the returned value is dropped.
+    fn add(&self, pid: i32) -> Connected<'_> {
+        self.lock().push(pid);
+        Connected(self, pid)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<i32>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+struct Connected<'a>(&'a Launchers, i32);
+
+impl Drop for Connected<'_> {
+    fn drop(&mut self) {
+        let mut launchers = self.0.lock();
+        if let Some(index) = launchers.iter().position(|pid| *pid == self.1) {
+            launchers.swap_remove(index);
+        }
     }
 }
 
@@ -47,6 +66,7 @@ pub async fn serve_public(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()>
 /// Serves one launcher for as long as its agent runs.
 pub async fn serve(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()> {
     let launcher = peer::identify(&stream, daemon.uid)?;
+    let _connected = daemon.launchers.add(launcher);
     let mut stream = BufReader::new(stream);
 
     let LauncherMessage::Register { program } = receive(&mut stream).await? else {
@@ -84,7 +104,6 @@ pub async fn serve(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()> {
             bail!("process {pid} was not started by launcher {launcher}");
         }
 
-        daemon.agents.lock().insert(pid);
         daemon
             .audit
             .record("agent_started", Some(&agent_id), None, &program);
@@ -95,7 +114,6 @@ pub async fn serve(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()> {
         }
         .await;
 
-        daemon.agents.lock().remove(&pid);
         daemon.incidents.forget_agent(&agent_id);
         daemon.typing.forget(&agent_id);
         daemon
