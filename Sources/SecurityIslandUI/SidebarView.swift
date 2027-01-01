@@ -12,13 +12,7 @@ public struct SidebarView: View {
     public var body: some View {
         ScrollViewReader { proxy in
             List(selection: $selectedIncidentId) {
-                Section("Settings") {
-                    NavigationLink(value: "__plugin_settings__") {
-                        Label("Plugin Settings", systemImage: "puzzlepiece.extension")
-                    }
-                }
-                
-                Section("Monitored Agents") {
+                Section("Requests") {
                     ForEach(bus.incidents) { incident in
                         NavigationLink(value: incident.id) {
                             HStack {
@@ -36,13 +30,6 @@ public struct SidebarView: View {
                                 
                                 Spacer()
                                 
-                                if bus.activeSurfaceId == incident.cmux.surfaceId {
-                                    Image(systemName: "bolt.fill")
-                                        .foregroundStyle(.blue)
-                                        .font(.caption)
-                                        .help("Active cmux surface")
-                                }
-                                
                                 Text("Risk: \(incident.risk)")
                                     .font(.caption.monospacedDigit())
                                     .foregroundStyle(incident.risk > 80 ? .red : .secondary)
@@ -53,14 +40,12 @@ public struct SidebarView: View {
                 }
             }
             .navigationTitle("Security Island")
-            .onChange(of: bus.activeSurfaceId) { newSurfaceId in
-                // When cmux changes focus, auto-select the incident for that pane if it requires attention
-                if let surfaceId = newSurfaceId,
-                   let matchingIncident = bus.incidents.first(where: { $0.cmux.surfaceId == surfaceId }) {
-                    withAnimation {
-                        selectedIncidentId = matchingIncident.id
-                        proxy.scrollTo(matchingIncident.id, anchor: .center)
-                    }
+            .onChange(of: bus.waiting?.id) { waitingId in
+                // An agent is stuck until someone decides, so show why.
+                guard let waitingId else { return }
+                withAnimation {
+                    selectedIncidentId = waitingId
+                    proxy.scrollTo(waitingId, anchor: .center)
                 }
             }
         }
@@ -68,9 +53,8 @@ public struct SidebarView: View {
     
     private func color(for state: IncidentState, severity: Severity) -> Color {
         switch state {
-        case .killed: return .gray
+        case .killed, .denied: return .gray
         case .resolvedAllowed, .safe: return .green
-        case .queuedForLLM: return .purple
         case .pendingDecision:
             return severity >= .high ? .red : .yellow
         default:

@@ -15,10 +15,11 @@ struct SecurityIslandApp: App {
 
     init() {
         let busInstance = DecisionBus()
-        let daemonClient = DaemonControlClient(bus: busInstance)
+        let isDemo = ProcessInfo.processInfo.environment["SECURITY_ISLAND_DEMO"] == "1"
+        let daemonClient = DaemonControlClient(bus: busInstance, isDemo: isDemo)
         _bus = StateObject(wrappedValue: busInstance)
         _daemonClient = StateObject(wrappedValue: daemonClient)
-        self.demoMode = ProcessInfo.processInfo.environment["SECURITY_ISLAND_DEMO"] == "1"
+        self.demoMode = isDemo
 
         if #available(macOS 13.0, *) {
             do {
@@ -44,34 +45,15 @@ struct SecurityIslandApp: App {
             .onAppear {
                 guard !didStart else { return }
                 didStart = true
-                setupSwarmPlugins()
                 daemonClient.start()
 
                 if demoMode {
-                    Task {
-                        await DemoSeeder.seed(bus: bus)
-                    }
+                    DemoSeeder.seed(bus: bus)
                 }
             }
         }
         .commands {
             SidebarCommands()
         }
-    }
-    
-    @MainActor
-    private func setupSwarmPlugins() {
-        guard let token = ProcessInfo.processInfo.environment["SECURITY_ISLAND_TELEGRAM_BOT_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              let chatId = ProcessInfo.processInfo.environment["SECURITY_ISLAND_TELEGRAM_ALLOWED_CHAT_IDS"]?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !token.isEmpty,
-              !chatId.isEmpty,
-              token != "stub_token",
-              chatId != "stub_chat_id" else {
-            return
-        }
-
-        let telegram = TelegramAdapter(token: token, chatId: chatId)
-        telegram.bind(bus: bus)
-        bus.register(plugin: telegram)
     }
 }

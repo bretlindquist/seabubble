@@ -9,6 +9,7 @@ pub struct audit_token_t {
 }
 
 #[cfg(target_os = "macos")]
+#[link(name = "bsm")]
 extern "C" {
     pub fn audit_token_to_pid(atoken: audit_token_t) -> libc::pid_t;
     pub fn audit_token_to_euid(atoken: audit_token_t) -> libc::uid_t;

@@ -2,7 +2,7 @@ import SwiftUI
 import SecurityIslandCore
 
 public struct ForensicDetailView: View {
-    @EnvironmentObject var bus: DecisionBus
+    @EnvironmentObject var daemonClient: DaemonControlClient
     let incident: Incident
     
     public init(incident: Incident) {
@@ -54,7 +54,7 @@ public struct ForensicDetailView: View {
                         .foregroundStyle(.blue)
                         .cornerRadius(8)
                     
-                    Text("Payload (Redacted)").font(.headline).padding(.top, 10)
+                    Text("Payload").font(.headline).padding(.top, 10)
                     Text(incident.request.payload)
                         .font(.system(.body, design: .monospaced))
                         .padding()
@@ -86,7 +86,7 @@ public struct ForensicDetailView: View {
                 
                 // DECISION ACTIONS
                 if incident.state == .pendingDecision || incident.state == .watch {
-                    Text("Human Decision Required").font(.headline)
+                    Text(incident.state == .pendingDecision ? "Waiting for your decision" : "Already forwarded").font(.headline)
                     
                     HStack(spacing: 16) {
                         if incident.allowedActions.contains(.allowOnce) {
@@ -100,14 +100,14 @@ public struct ForensicDetailView: View {
                             actionButton("Continue Watched", icon: "eye.fill", color: .blue) {
                                 apply(.continueWatched)
                             }
-                            .keyboardShortcut("c", modifiers: [.command])
+                            .keyboardShortcut("w", modifiers: [.command, .shift])
                         }
                         
-                        if incident.allowedActions.contains(.llmJudge) {
-                            actionButton("LLM Judge", icon: "brain.head.profile", color: .purple) {
-                                apply(.llmJudge)
+                        if incident.allowedActions.contains(.deny) {
+                            actionButton("Deny", icon: "hand.raised.fill", color: .orange) {
+                                apply(.deny)
                             }
-                            .keyboardShortcut("l", modifiers: [.command])
+                            .keyboardShortcut("d", modifiers: [.command])
                         }
                         
                         Spacer()
@@ -118,6 +118,11 @@ public struct ForensicDetailView: View {
                             }
                             .keyboardShortcut("k", modifiers: [.command])
                         }
+                    }
+
+                    if let error = daemonClient.lastIncidentError(for: incident.id) {
+                        Label(error, systemImage: "exclamationmark.circle.fill")
+                            .foregroundStyle(.red)
                     }
                 } else {
                     HStack {
@@ -136,16 +141,13 @@ public struct ForensicDetailView: View {
     }
     
     private var stateColor: Color {
-        if incident.state == .killed { return .gray }
+        if incident.state == .killed || incident.state == .denied { return .gray }
         if incident.state == .safe || incident.state == .resolvedAllowed { return .green }
         return incident.severity >= .high ? .red : .yellow
     }
 
     private func apply(_ action: AllowedAction) {
-        bus.applyDecision(incidentId: incident.id, action: action)
-        
-        // In a full production build, we would route this through the DaemonControlClient
-        // client.sendDecision(action: action, incidentId: incident.id)
+        daemonClient.sendDecision(action: action, incidentId: incident.id)
     }
     
     private func actionButton(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {

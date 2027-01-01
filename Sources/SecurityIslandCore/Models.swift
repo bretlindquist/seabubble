@@ -4,9 +4,9 @@ public enum IncidentState: String, Codable {
     case safe
     case watch
     case pendingDecision = "pending_decision"
-    case queuedForLLM = "queued_for_llm"
     case resolvedAllowed = "resolved_allowed"
     case continuedWatched = "continued_watched"
+    case denied
     case killed
     case error
 }
@@ -23,28 +23,34 @@ public enum Severity: String, Codable, Comparable {
 public enum AllowedAction: String, Codable, CaseIterable {
     case allowOnce = "allow_once"
     case continueWatched = "continue_watched"
+    case deny
     case kill
-    case llmJudge = "llm_judge"
+
+    var resultingState: IncidentState {
+        switch self {
+        case .allowOnce: return .resolvedAllowed
+        case .continueWatched: return .continuedWatched
+        case .deny: return .denied
+        case .kill: return .killed
+        }
+    }
 }
 
 public struct FilterResults: Codable {
     public var regex: String?
     public var bashAst: String?
     public var magika: String?
-    public var llm: String?
     
-    public init(regex: String? = nil, bashAst: String? = nil, magika: String? = nil, llm: String? = nil) {
+    public init(regex: String? = nil, bashAst: String? = nil, magika: String? = nil) {
         self.regex = regex
         self.bashAst = bashAst
         self.magika = magika
-        self.llm = llm
     }
     
     enum CodingKeys: String, CodingKey {
         case regex
         case bashAst = "bash_ast"
         case magika
-        case llm
     }
 }
 
@@ -123,20 +129,5 @@ public struct Incident: Identifiable, Codable {
         case filterResults = "filter_results"
         case createdAt = "created_at"
         case allowedActions = "allowed_actions"
-    }
-}
-
-public struct Decision: Identifiable, Codable {
-    public let id: String
-    public let incidentId: String
-    public let source: String
-    public let action: AllowedAction
-    public let actor: String
-    public let timestamp: Date
-    
-    enum CodingKeys: String, CodingKey {
-        case id = "decision_id"
-        case incidentId = "incident_id"
-        case source, action, actor, timestamp
     }
 }
