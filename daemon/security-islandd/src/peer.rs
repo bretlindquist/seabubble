@@ -6,7 +6,8 @@ use tokio::net::UnixStream;
 /// Deep enough for any real process tree.
 const MAX_ANCESTORS: usize = 64;
 
-/// Returns the connecting process, or fails if another user runs it.
+/// Returns the connecting process, or fails if another user runs it. On macOS
+/// it also fails for a client that has already hung up.
 pub fn identify(stream: &UnixStream, expected_uid: u32) -> Result<i32> {
     let (pid, uid) = credentials(stream).context("cannot identify the client")?;
     if uid != expected_uid {

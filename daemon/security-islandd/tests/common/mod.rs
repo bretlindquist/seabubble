@@ -46,6 +46,7 @@ impl Harness {
             upstream: dir.join("real-cmux.sock"),
             audit_log: dir.join("audit.jsonl"),
             decision_timeout: Duration::from_secs(30),
+            plugins: dir.join("plugins"),
         };
         change(&mut config);
 

@@ -9,5 +9,6 @@ async fn main() -> Result<()> {
         config.runtime_dir.display()
     );
     println!("Forwarding to cmux at {}", config.upstream.display());
-    run(config, Pipeline::new()).await
+    let pipeline = Pipeline::load(&config.plugins)?;
+    run(config, pipeline).await
 }

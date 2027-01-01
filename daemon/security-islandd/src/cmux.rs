@@ -1,6 +1,7 @@
 //! The part of cmux's socket protocol the daemon needs to understand.
 //! One JSON object per line: `{"id", "method", "params"}`.
 
+use crate::typing::key_input;
 use serde_json::{json, Value};
 use shared::CapabilityRequest;
 
@@ -51,6 +52,10 @@ impl Frame {
         line
     }
 
+    pub fn method(&self) -> &str {
+        &self.method
+    }
+
     pub fn surface_id(&self) -> Option<&str> {
         self.param("surface_id")
     }
@@ -59,20 +64,29 @@ impl Frame {
         self.param("workspace_id")
     }
 
+    /// What the request types into a terminal, if that is what it does.
+    pub fn terminal_input(&self) -> Option<String> {
+        match self.method.as_str() {
+            "surface.send_text" => Some(self.param("text").unwrap_or_default().to_string()),
+            "surface.send_key" => Some(key_input(self.param("key").unwrap_or_default())),
+            _ => None,
+        }
+    }
+
     /// Describes the request in the terms the scanners use.
     pub fn capability_request(&self) -> CapabilityRequest {
-        let (capability, payload) = match self.method.as_str() {
-            "surface.send_text" => ("terminal.send_text", self.param("text")),
-            "surface.send_key" => ("terminal.send_key", self.param("key")),
-            "surface.read_text" => ("terminal.read_text", None),
-            "browser.eval" => ("browser.eval", self.param("script")),
-            other => (other, None),
+        let capability = match self.method.as_str() {
+            "surface.send_text" => "terminal.send_text",
+            "surface.send_key" => "terminal.send_key",
+            other => other,
         };
+        // Many methods can carry a command or a script, and new ones appear
+        // with each cmux release. Checking all text means none is missed.
+        let mut texts = Vec::new();
+        collect_text(&self.params, &mut texts);
         CapabilityRequest {
             capability: capability.to_string(),
-            payload: payload
-                .map(str::to_string)
-                .unwrap_or_else(|| self.params.to_string()),
+            payload: texts.join("\n"),
             cwd: self.param("cwd").unwrap_or("/").to_string(),
         }
     }
@@ -84,6 +98,19 @@ impl Frame {
 
     fn param(&self, name: &str) -> Option<&str> {
         self.params.get(name).and_then(Value::as_str)
+    }
+}
+
+/// Every string in the params, apart from the IDs that say where to act.
+fn collect_text(value: &Value, texts: &mut Vec<String>) {
+    match value {
+        Value::String(text) => texts.push(text.clone()),
+        Value::Array(items) => items.iter().for_each(|item| collect_text(item, texts)),
+        Value::Object(fields) => fields
+            .iter()
+            .filter(|(name, _)| !name.ends_with("_id") && *name != "cwd")
+            .for_each(|(_, value)| collect_text(value, texts)),
+        _ => {}
     }
 }
 
@@ -126,6 +153,15 @@ mod tests {
         ] {
             assert!(Frame::parse(line.as_bytes()).is_err(), "{line}");
         }
+    }
+
+    #[test]
+    fn finds_text_in_methods_it_does_not_know() {
+        let frame = Frame::parse(
+            br#"{"id":1,"method":"surface.split","params":{"surface_id":"s1","run":{"command":"rm -rf ~"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(frame.capability_request().payload, "rm -rf ~");
     }
 
     #[test]
