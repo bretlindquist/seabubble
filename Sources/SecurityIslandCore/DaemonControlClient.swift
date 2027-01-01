@@ -9,7 +9,8 @@ public enum DaemonConnectionState: String {
     case failed
 }
 
-/// Native Swift UNIX Domain Socket Client to receive Incidents from the Rust Daemon.
+/// Receives incidents from the daemon and sends it the user's decisions.
+@MainActor
 public final class DaemonControlClient: ObservableObject {
     @Published public private(set) var connectionState: DaemonConnectionState = .disconnected
     @Published public private(set) var lastError: String?
@@ -37,81 +38,69 @@ public final class DaemonControlClient: ObservableObject {
     }
     
     public func start() {
-        guard !isDemo else { return }
-        updateConnectionState(.connecting)
+        guard !isDemo, connection == nil else { return }
+        connectionState = .connecting
         let endpoint = NWEndpoint.unix(path: controlSocketURL.path)
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = nil // We are the client
-        
-        let connection = NWConnection(to: endpoint, using: parameters)
+        let connection = NWConnection(to: endpoint, using: .tcp)
         self.connection = connection
         receiveBuffer.removeAll(keepingCapacity: true)
         
         connection.stateUpdateHandler = { [weak self] state in
-            switch state {
-            case .ready:
-                print("✅ Connected to Rust Daemon control socket.")
-                self?.updateConnectionState(.connected)
-                self?.receiveLoop()
-            case .waiting(let error):
-                print("⏳ Control socket waiting: \(error)")
-                self?.scheduleReconnect(error: error)
-            case .failed(let error):
-                print("❌ Control socket failed: \(error)")
-                self?.scheduleReconnect(error: error)
-            case .cancelled:
-                self?.updateConnectionState(.disconnected)
-            default:
-                break
-            }
+            MainActor.assumeIsolated { self?.connectionChanged(to: state) }
         }
-        
-        connection.start(queue: .global(qos: .background))
+        // Everything happens on the main queue, so messages are applied in
+        // the order they arrive.
+        connection.start(queue: .main)
     }
-    
-    private func scheduleReconnect(error: NWError?) {
+
+    private func connectionChanged(to state: NWConnection.State) {
+        switch state {
+        case .ready:
+            connectionState = .connected
+            lastError = nil
+            receiveLoop()
+        case .waiting(let error), .failed(let error):
+            reconnect(after: error)
+        case .cancelled:
+            connectionState = .disconnected
+        default:
+            break
+        }
+    }
+
+    private func reconnect(after error: NWError?) {
         connection?.stateUpdateHandler = nil
         connection?.cancel()
-        updateConnectionState(.reconnecting, error: error.map { String(describing: $0) })
-        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { [weak self] in
+        connection = nil
+        connectionState = .reconnecting
+        lastError = error?.localizedDescription
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
             self?.start()
         }
     }
-    
-    private func updateConnectionState(_ state: DaemonConnectionState, error: String? = nil) {
-        DispatchQueue.main.async { [weak self] in
-            self?.connectionState = state
-            self?.lastError = error
-        }
-    }
-    
+
     private func receiveLoop() {
-        guard let connection = connection else { return }
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
-            if let data = data, !data.isEmpty {
-                self?.appendReceived(data)
+        connection?.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let data {
+                    self.appendReceived(data)
+                }
+                if error != nil || isComplete {
+                    self.reconnect(after: error)
+                } else {
+                    self.receiveLoop()
+                }
             }
-            
-            if let error = error {
-                print("⚠️ Control socket receive failed: \(error)")
-                self?.scheduleReconnect(error: error)
-                return
-            }
-            
-            if isComplete {
-                self?.scheduleReconnect(error: nil)
-                return
-            }
-            
-            self?.receiveLoop()
         }
     }
-    
+
     private func appendReceived(_ data: Data) {
         receiveBuffer.append(data)
         
         if receiveBuffer.count > maxFrameSize {
-            print("⚠️ Control socket frame exceeded max size; dropping buffer.")
+            print("Dropped a message from the daemon that was too large.")
             receiveBuffer.removeAll(keepingCapacity: true)
             return
         }
@@ -131,16 +120,12 @@ public final class DaemonControlClient: ObservableObject {
         decoder.dateDecodingStrategy = .iso8601
 
         do {
-            let message = try decoder.decode(DaemonMessage.self, from: data)
-            Task { @MainActor [weak self] in
-                self?.apply(message)
-            }
+            apply(try decoder.decode(DaemonMessage.self, from: data))
         } catch {
             print("Ignored a message from the daemon: \(error)")
         }
     }
 
-    @MainActor
     private func apply(_ message: DaemonMessage) {
         switch message {
         case .incident(let incident):
@@ -158,7 +143,6 @@ public final class DaemonControlClient: ObservableObject {
 
     /// Asks the daemon to apply a decision. The incident changes on screen
     /// only once the daemon confirms it.
-    @MainActor
     public func sendDecision(action: AllowedAction, incidentId: String) {
         if isDemo {
             bus?.update(incidentId, to: action.resultingState)
@@ -174,7 +158,7 @@ public final class DaemonControlClient: ObservableObject {
 
         connection.send(content: data, completion: .contentProcessed { [weak self] error in
             guard let error else { return }
-            DispatchQueue.main.async {
+            Task { @MainActor [weak self] in
                 self?.incidentErrors[incidentId] = "Couldn't reach the daemon: \(error.localizedDescription)"
             }
         })

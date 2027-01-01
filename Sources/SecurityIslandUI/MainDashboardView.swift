@@ -3,7 +3,6 @@ import SecurityIslandCore
 
 public struct MainDashboardView: View {
     @EnvironmentObject var bus: DecisionBus
-    @EnvironmentObject var userService: SystemUserService
     @EnvironmentObject var daemonClient: DaemonControlClient
     @State private var selectedIncidentId: String?
     
@@ -53,26 +52,6 @@ public struct MainDashboardView: View {
                 .background(Color(NSColor.controlBackgroundColor))
                 .clipShape(Capsule())
                 .help(daemonClient.lastError ?? "Security Island daemon connection")
-            }
-            
-            ToolbarItem(placement: .status) {
-                HStack {
-                    Image(systemName: userService.isVisible ? "lock.open.fill" : "lock.fill")
-                        .foregroundStyle(userService.isVisible ? .red : .green)
-                        .imageScale(.small)
-                    Text(userService.displayUsername)
-                        .font(.system(.subheadline, design: .monospaced))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(NSColor.controlBackgroundColor))
-                .clipShape(Capsule())
-                .onTapGesture {
-                    withAnimation(.snappy) {
-                        userService.toggleVisibility()
-                    }
-                }
-                .help("Click to reveal/hide Host OS Identity")
             }
         }
     }

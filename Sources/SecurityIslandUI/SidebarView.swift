@@ -34,7 +34,7 @@ public struct SidebarView: View {
                                 
                                 Text("\(incident.risk)")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(incident.risk > 80 ? .red : .secondary)
+                                    .foregroundStyle(.secondary)
                                     .help("Risk, from 0 to 100")
                             }
                         }
