@@ -50,8 +50,8 @@ impl Scanner for SecretScanner {
                 allowed_actions: vec![
                     AllowedAction::AllowOnce,
                     AllowedAction::ContinueWatched,
+                    AllowedAction::Deny,
                     AllowedAction::Kill,
-                    AllowedAction::LlmJudge,
                 ],
             });
         }

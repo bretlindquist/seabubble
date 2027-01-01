@@ -229,8 +229,8 @@ impl Scanner for ShellPolicyScanner {
                 IncidentState::PendingDecision => vec![
                     AllowedAction::AllowOnce,
                     AllowedAction::ContinueWatched,
+                    AllowedAction::Deny,
                     AllowedAction::Kill,
-                    AllowedAction::LlmJudge,
                 ],
                 _ => vec![AllowedAction::ContinueWatched, AllowedAction::Kill],
             },

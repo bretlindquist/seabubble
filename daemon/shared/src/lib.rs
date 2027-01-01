@@ -9,9 +9,9 @@ pub enum IncidentState {
     Safe,
     Watch,
     PendingDecision,
-    QueuedForLlm,
     ResolvedAllowed,
     ContinuedWatched,
+    Denied,
     Killed,
     Error,
 }
