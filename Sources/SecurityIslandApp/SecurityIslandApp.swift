@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import SecurityIslandCore
 import SecurityIslandUI
@@ -6,7 +7,6 @@ import SecurityIslandUI
 struct SecurityIslandApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var bus: DecisionBus
-    @StateObject private var userService = SystemUserService()
     @StateObject private var daemonClient: DaemonControlClient
 
     init() {
@@ -23,10 +23,10 @@ struct SecurityIslandApp: App {
         WindowGroup("Security Island") {
             MainDashboardView()
                 .environmentObject(bus)
-                .environmentObject(userService)
                 .environmentObject(daemonClient)
                 .task { daemonClient.start() }
         }
+        .defaultSize(width: 1000, height: 640)
         .commands {
             SidebarCommands()
         }

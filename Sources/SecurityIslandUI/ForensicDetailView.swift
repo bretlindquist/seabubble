@@ -68,65 +68,72 @@ public struct ForensicDetailView: View {
                         }
                     }
                 }
-                
-                Divider()
-                
-                // DECISION ACTIONS
-                if incident.state == .pendingDecision || incident.state == .watch {
-                    Text(incident.state == .pendingDecision ? "Waiting for your decision" : "Already forwarded").font(.headline)
-                    
-                    HStack(spacing: 16) {
-                        if incident.allowedActions.contains(.allowOnce) {
-                            actionButton("Allow Once", icon: "checkmark.seal.fill", color: .green) {
-                                apply(.allowOnce)
-                            }
-                            .keyboardShortcut("a", modifiers: [.command])
-                        }
-                        
-                        if incident.allowedActions.contains(.continueWatched) {
-                            actionButton("Looks Fine", icon: "eye.fill", color: .blue) {
-                                apply(.continueWatched)
-                            }
-                            .keyboardShortcut("w", modifiers: [.command, .shift])
-                        }
-                        
-                        if incident.allowedActions.contains(.deny) {
-                            actionButton("Deny", icon: "hand.raised.fill", color: .orange) {
-                                apply(.deny)
-                            }
-                            .keyboardShortcut("d", modifiers: [.command])
-                        }
-                        
-                        Spacer()
-                        
-                        if incident.allowedActions.contains(.kill) {
-                            actionButton("Kill Agent", icon: "xmark.octagon.fill", color: .red) {
-                                apply(.kill)
-                            }
-                            .keyboardShortcut("k", modifiers: [.command])
-                        }
-                    }
-
-                    if let error = daemonClient.lastIncidentError(for: incident.id) {
-                        Label(error, systemImage: "exclamationmark.circle.fill")
-                            .foregroundStyle(.red)
-                    }
-                } else {
-                    HStack {
-                        Image(systemName: "info.circle.fill")
-                        Text("Nothing left to decide.")
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding()
-                    .background(Color.gray.opacity(0.1))
-                    .cornerRadius(8)
-                }
-                
             }
             .padding()
         }
+        // Always in view, however long the request is.
+        .safeAreaInset(edge: .bottom, spacing: 0) { decision }
     }
-    
+
+    private var decision: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if incident.state == .pendingDecision || incident.state == .watch {
+                Text(incident.state == .pendingDecision ? "Waiting for your decision" : "Already forwarded").font(.headline)
+                
+                HStack(spacing: 16) {
+                    if incident.allowedActions.contains(.allowOnce) {
+                        actionButton("Allow Once", icon: "checkmark.seal.fill", color: .green) {
+                            apply(.allowOnce)
+                        }
+                        // Not Command-A. That is a habit, and this can't be undone.
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                    }
+                    
+                    if incident.allowedActions.contains(.continueWatched) {
+                        actionButton("Looks Fine", icon: "eye.fill", color: .blue) {
+                            apply(.continueWatched)
+                        }
+                        .keyboardShortcut("w", modifiers: [.command, .shift])
+                    }
+                    
+                    if incident.allowedActions.contains(.deny) {
+                        actionButton("Deny", icon: "hand.raised.fill", color: .orange) {
+                            apply(.deny)
+                        }
+                        .keyboardShortcut("d", modifiers: [.command])
+                    }
+                    
+                    Spacer()
+                    
+                    if incident.allowedActions.contains(.kill) {
+                        actionButton("Kill Agent", icon: "xmark.octagon.fill", color: .red) {
+                            apply(.kill)
+                        }
+                        .keyboardShortcut("k", modifiers: [.command])
+                    }
+                }
+
+                if let error = daemonClient.lastIncidentError(for: incident.id) {
+                    Label(error, systemImage: "exclamationmark.circle.fill")
+                        .foregroundStyle(.red)
+                }
+            } else {
+                HStack {
+                    Image(systemName: "info.circle.fill")
+                    Text("Nothing left to decide.")
+                }
+                .foregroundStyle(.secondary)
+                .padding()
+                .background(Color.gray.opacity(0.1))
+                .cornerRadius(8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+    }
+
     private var stateColor: Color {
         if incident.state == .killed || incident.state == .denied { return .gray }
         if incident.state == .safe || incident.state == .resolvedAllowed { return .green }
