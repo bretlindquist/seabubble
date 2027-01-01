@@ -32,7 +32,7 @@ public final class DaemonControlClient: ObservableObject {
         if let path, !path.isEmpty {
             self.controlSocketURL = URL(fileURLWithPath: path)
         } else {
-            self.controlSocketURL = URL(fileURLWithPath: "/tmp/security-island/\(getuid())/control.sock")
+            self.controlSocketURL = URL(fileURLWithPath: "/tmp/security-island-\(getuid())/control.sock")
         }
     }
     

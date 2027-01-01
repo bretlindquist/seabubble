@@ -1,7 +1,7 @@
 //! The control socket: incidents go out to dashboards, decisions come back.
 
 use crate::process::ProcessGroup;
-use crate::Daemon;
+use crate::{peer, Daemon};
 use anyhow::{bail, Result};
 use shared::control::{
     AllowedAction, ControlCommand, ControlMessage, DecisionAck, DecisionCommand,
@@ -11,9 +11,12 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
 pub async fn serve(stream: UnixStream, daemon: Arc<Daemon>) -> Result<()> {
-    let peer = stream.peer_cred()?;
-    if peer.uid() != daemon.uid {
-        bail!("user {} may not use the control socket", peer.uid());
+    let pid = peer::identify(&stream, daemon.uid)?;
+    if daemon.agents.started(pid) {
+        daemon
+            .audit
+            .record("refused", None, None, "an agent tried to approve requests");
+        bail!("process {pid} belongs to an agent, so it can't make decisions");
     }
     daemon
         .audit

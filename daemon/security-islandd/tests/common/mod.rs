@@ -1,5 +1,8 @@
 //! Runs the real daemon between a real client and a fake cmux.
 
+// Each test file uses only part of this.
+#![allow(dead_code)]
+
 use security_islandd::{config::Config, run, scanners::Pipeline};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -8,6 +11,7 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{UnixListener, UnixStream};
+use tokio::runtime::Runtime;
 use tokio::sync::mpsc;
 
 /// Long enough that a request which was going to arrive would have.
@@ -18,6 +22,8 @@ pub struct Harness {
     pub config: Config,
     cmux: mpsc::UnboundedReceiver<Value>,
     dir: PathBuf,
+    /// The daemon has a runtime of its own, so a test can stop all of it.
+    daemon: Option<Runtime>,
 }
 
 impl Harness {
@@ -44,9 +50,21 @@ impl Harness {
         change(&mut config);
 
         let cmux = fake_cmux(&dir.join("real-cmux.sock"));
-        tokio::spawn(run(config.clone(), Pipeline::new()));
+        let daemon = Runtime::new().unwrap();
+        daemon.spawn(run(config.clone(), Pipeline::new()));
         wait_for(&config.public_socket()).await;
-        Self { config, cmux, dir }
+        Self {
+            config,
+            cmux,
+            dir,
+            daemon: Some(daemon),
+        }
+    }
+
+    pub fn stop_daemon(&mut self) {
+        if let Some(daemon) = self.daemon.take() {
+            daemon.shutdown_background();
+        }
     }
 
     pub async fn client(&self) -> Connection {
@@ -74,6 +92,7 @@ impl Harness {
 
 impl Drop for Harness {
     fn drop(&mut self) {
+        self.stop_daemon();
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
