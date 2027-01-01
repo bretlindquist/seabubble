@@ -8,18 +8,24 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: swift build && swift test
+      - run: cargo build --bins --examples
+        working-directory: daemon
       - run: |
-          SECURITY_ISLAND_DEMO=1 .build/debug/SecurityIslandApp &
-          sleep 12
           cat > /tmp/w.swift <<'S'
           import CoreGraphics
           let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as! [[String: Any]]
-          for w in l where (w[kCGWindowOwnerName as String] as? String) == "SecurityIslandApp" { print(w[kCGWindowNumber as String]!, w[kCGWindowBounds as String]!) }
+          for w in l where (w[kCGWindowOwnerName as String] as? String) == "SecurityIslandApp" { print(w[kCGWindowNumber as String]!) }
           S
-          swift /tmp/w.swift | tee /tmp/ids
-          ID=$(grep -oE '^[0-9]+' /tmp/ids | head -1)
-          screencapture -x -o -l "$ID" /tmp/w.png || true
-          screencapture -x /tmp/full.png
-          ls -la /tmp/*.png
-          sips -Z 1400 /tmp/w.png --out /tmp/w2.png || cp /tmp/full.png /tmp/w2.png
-          echo BEGINPNG; base64 -i /tmp/w2.png | fold -w 200; echo ENDPNG
+          swiftc /tmp/w.swift -o /tmp/w
+          shot() { screencapture -x -o -l "$(/tmp/w | head -1)" /tmp/$1.png; sips -Z 2000 /tmp/$1.png >/dev/null; echo "BEGINPNG $1"; base64 -i /tmp/$1.png | fold -w 200; echo ENDPNG; }
+          SECURITY_ISLAND_DEMO=1 .build/debug/SecurityIslandApp & A=$!
+          sleep 8; shot demo; kill $A; sleep 1
+          SECURITY_ISLAND_DECISION_TIMEOUT_SECS=60 scripts/demo.sh > /tmp/demo.log 2>&1 & D=$!
+          sleep 3
+          .build/debug/SecurityIslandApp & A=$!
+          sleep 12; shot live
+          osascript -e 'tell application "System Events" to set frontmost of process "SecurityIslandApp" to true' -e 'delay 1' -e 'tell application "System Events" to keystroke "d" using command down' || true
+          sleep 4; shot denied
+          wait $D || true
+          cat /tmp/demo.log; cat ~/.seabubble/audit.jsonl
+          kill $A || true
