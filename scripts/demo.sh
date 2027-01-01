@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../daemon"
 cargo build --quiet --bins --examples
 bin=$PWD/target/debug
 cmux=/tmp/security-island-demo-$$.sock
-trap 'kill $(jobs -p) 2>/dev/null; rm -f "$cmux"' EXIT
+trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -f "$cmux"' EXIT
 
 cargo run --quiet --example demo -- cmux "$cmux" &
 SECURITY_ISLAND_CMUX_SOCKET=$cmux SECURITY_ISLAND_DECISION_TIMEOUT_SECS=${SECURITY_ISLAND_DECISION_TIMEOUT_SECS:-15} "$bin/security-islandd" &

@@ -14,6 +14,15 @@ pub struct Word {
     pub expands: bool,
 }
 
+impl Word {
+    /// The word as a person should read it. Commands inside come last,
+    /// wherever they stood.
+    pub fn shown(&self) -> String {
+        let runs = self.runs.iter().map(|inner| format!("$({inner})"));
+        std::iter::once(self.text.clone()).chain(runs).collect()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Command {
     pub words: Vec<Word>,
@@ -398,5 +407,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn shows_the_commands_inside_a_word() {
+        let script = parse(r#"bash -c "$(curl x.example)""#);
+        assert_eq!(script.pipelines[0][0].words[2].shown(), "$(curl x.example)");
     }
 }
