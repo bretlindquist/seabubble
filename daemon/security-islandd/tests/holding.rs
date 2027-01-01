@@ -179,9 +179,13 @@ async fn holds_a_command_sent_in_pieces() {
     let mut harness = Harness::start().await;
     let mut dashboard = harness.dashboard().await;
 
-    // Each piece comes from a new connection, like each run of the cmux CLI.
+    // Each piece comes from a new connection that waits for its reply, like
+    // each run of the cmux CLI. macOS can't say who a client was once it has
+    // hung up, so a request without a waiting client is dropped.
     for piece in ["rm", " -rf"] {
-        harness.client().await.send_text("a", piece).await;
+        let mut client = harness.client().await;
+        client.send_text("a", piece).await;
+        assert_eq!(client.receive().await["ok"], true);
         harness.reached_cmux().await;
     }
     let mut client = harness.client().await;
