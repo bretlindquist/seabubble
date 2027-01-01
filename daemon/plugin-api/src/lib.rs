@@ -81,7 +81,10 @@ pub fn extract_artifact_refs(req: &CapabilityRequest) -> Vec<ArtifactRef> {
         }
 
         let resolved = resolve_path(&req.cwd, candidate);
-        if refs.iter().any(|existing: &ArtifactRef| existing.resolved_path == resolved) {
+        if refs
+            .iter()
+            .any(|existing: &ArtifactRef| existing.resolved_path == resolved)
+        {
             continue;
         }
 
@@ -126,8 +129,14 @@ fn looks_like_artifact_arg(token: &str, command: Option<&str>) -> bool {
         return true;
     }
 
-    if token.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-')) {
-        return matches!(command, Some("python" | "python3" | "bash" | "sh" | "zsh" | "source"));
+    if token
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-'))
+    {
+        return matches!(
+            command,
+            Some("python" | "python3" | "bash" | "sh" | "zsh" | "source")
+        );
     }
 
     false
@@ -138,7 +147,9 @@ fn resolve_path(cwd: &str, token: &str) -> String {
         return token.to_string();
     }
 
-    normalize_path(&Path::new(cwd).join(token)).display().to_string()
+    normalize_path(&Path::new(cwd).join(token))
+        .display()
+        .to_string()
 }
 
 fn normalize_path(path: &Path) -> PathBuf {
@@ -162,11 +173,7 @@ pub fn candidate_precedes(candidate: &IncidentTemplate, current: &IncidentTempla
         candidate.effect(),
         stage_rank(candidate.stage),
         candidate.risk,
-    ) > (
-        current.effect(),
-        stage_rank(current.stage),
-        current.risk,
-    )
+    ) > (current.effect(), stage_rank(current.stage), current.risk)
 }
 
 fn stage_rank(stage: ScannerStage) -> u8 {

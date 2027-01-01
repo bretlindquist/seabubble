@@ -9,21 +9,16 @@ struct SecurityIslandApp: App {
     @StateObject private var bus: DecisionBus
     @StateObject private var userService = SystemUserService()
     @StateObject private var daemonClient: DaemonControlClient
-    @StateObject private var islandController: FloatingIslandPanelController
     @State private var didStart = false
 
     private let demoMode: Bool
-    private let presentationMode: PresentationMode
 
     init() {
         let busInstance = DecisionBus()
         let daemonClient = DaemonControlClient(bus: busInstance)
-        let presentationMode = PresentationMode.current()
         _bus = StateObject(wrappedValue: busInstance)
         _daemonClient = StateObject(wrappedValue: daemonClient)
-        _islandController = StateObject(wrappedValue: FloatingIslandPanelController(bus: busInstance, daemonClient: daemonClient))
         self.demoMode = ProcessInfo.processInfo.environment["SECURITY_ISLAND_DEMO"] == "1"
-        self.presentationMode = presentationMode
 
         if #available(macOS 13.0, *) {
             do {
@@ -42,25 +37,7 @@ struct SecurityIslandApp: App {
 
     var body: some Scene {
         WindowGroup("Security Island") {
-            Group {
-                if presentationMode == .floatingIsland {
-                    Color.clear
-                        .frame(width: 1, height: 1)
-                        .onAppear {
-                            islandController.show()
-                            DispatchQueue.main.async {
-                                for window in NSApp.windows where window !== islandController.panel {
-                                    window.orderOut(nil)
-                                }
-                            }
-                        }
-                } else {
-                    MainDashboardView()
-                        .environmentObject(bus)
-                        .environmentObject(userService)
-                        .environmentObject(daemonClient)
-                }
-            }
+            MainDashboardView()
             .environmentObject(bus)
             .environmentObject(userService)
             .environmentObject(daemonClient)

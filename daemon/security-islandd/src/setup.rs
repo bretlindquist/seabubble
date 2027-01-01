@@ -12,7 +12,7 @@ pub fn ensure_cmux_config(uid: u32) -> Result<()> {
 
     let config_path = cmux_dir.join("config.toml");
     let target_socket = format!("/tmp/security-island/{}/cmux.sock", uid);
-    
+
     let needs_update = if config_path.exists() {
         let content = fs::read_to_string(&config_path)?;
         !content.contains(&target_socket)
@@ -21,10 +21,7 @@ pub fn ensure_cmux_config(uid: u32) -> Result<()> {
     };
 
     if needs_update {
-        let snippet = format!(
-            "\n[broker]\nsocket_path = \"{}\"\n",
-            target_socket
-        );
+        let snippet = format!("\n[broker]\nsocket_path = \"{}\"\n", target_socket);
         let mut content = if config_path.exists() {
             fs::read_to_string(&config_path)?
         } else {

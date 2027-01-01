@@ -2,8 +2,8 @@ mod scanners;
 mod setup;
 
 use anyhow::{bail, Context, Result};
+use plugin_api::{IncidentTemplate, PolicyDecision};
 use scanners::Pipeline;
-use plugin_api::{PolicyDecision, IncidentTemplate};
 use serde::{Deserialize, Serialize};
 use shared::control::{AllowedAction, ControlMessage, DecisionAck, DecisionCommand};
 
@@ -101,7 +101,13 @@ async fn main() -> Result<()> {
         .with_context(|| format!("Failed to secure runtime directory: {runtime_dir}"))?;
     let audit_log_path = format!("{runtime_dir}/audit.jsonl");
     let state = Arc::new(DaemonState::new(allowed_uid, demo_mode, audit_log_path));
-    audit(&state, "daemon_started", "Security Island daemon started", None, None);
+    audit(
+        &state,
+        "daemon_started",
+        "Security Island daemon started",
+        None,
+        None,
+    );
 
     let control_socket = format!("{runtime_dir}/control.sock");
     let _ = std::fs::remove_file(&control_socket);
@@ -113,7 +119,12 @@ async fn main() -> Result<()> {
     let _ = std::fs::remove_file(&registration_socket);
     let registration_listener = UnixListener::bind(&registration_socket)?;
     std::fs::set_permissions(&registration_socket, std::fs::Permissions::from_mode(0o700))
-        .with_context(|| format!("Failed to secure registration socket: {}", registration_socket))?;
+        .with_context(|| {
+            format!(
+                "Failed to secure registration socket: {}",
+                registration_socket
+            )
+        })?;
 
     // Auto-configure Cmux and Shims
     if let Err(e) = setup::ensure_cmux_config(allowed_uid) {
@@ -129,13 +140,21 @@ async fn main() -> Result<()> {
     let public_listener = UnixListener::bind(&public_cmux_socket)
         .with_context(|| format!("Failed to bind public cmux socket: {public_cmux_socket}"))?;
     std::fs::set_permissions(&public_cmux_socket, std::fs::Permissions::from_mode(0o700))
-        .with_context(|| format!("Failed to secure public cmux socket: {}", public_cmux_socket))?;
+        .with_context(|| {
+            format!(
+                "Failed to secure public cmux socket: {}",
+                public_cmux_socket
+            )
+        })?;
 
     let upstream_cmux_socket = std::env::var("SECURITY_ISLAND_UPSTREAM_CMUX_SOCKET")
         .unwrap_or_else(|_| "/tmp/cmux.sock.real".to_string());
 
     println!("🖥  Listening for UI decisions on {}", control_socket);
-    println!("🧾 Listening for launcher registrations on {}", registration_socket);
+    println!(
+        "🧾 Listening for launcher registrations on {}",
+        registration_socket
+    );
     println!("🌉 Public cmux broker listening on {}", public_cmux_socket);
     println!("🔌 Upstream cmux target is {}", upstream_cmux_socket);
     if demo_mode {
@@ -215,11 +234,14 @@ async fn handle_agent_client(stream: UnixStream, state: Arc<DaemonState>) -> Res
         bail!("Agent disconnected before sending security.identify handshake.");
     };
 
-    let handshake: SecurityIdentifyHandshake = serde_json::from_str(&line)
-        .context("Failed to decode security.identify handshake JSON")?;
+    let handshake: SecurityIdentifyHandshake =
+        serde_json::from_str(&line).context("Failed to decode security.identify handshake JSON")?;
 
     if handshake.method != "security.identify" {
-        bail!("First packet must be security.identify, got: {}", handshake.method);
+        bail!(
+            "First packet must be security.identify, got: {}",
+            handshake.method
+        );
     }
 
     let expected = state
@@ -270,7 +292,7 @@ async fn handle_agent_client(stream: UnixStream, state: Arc<DaemonState>) -> Res
 
     let upstream_socket = std::env::var("SECURITY_ISLAND_UPSTREAM_CMUX_SOCKET")
         .unwrap_or_else(|_| "/tmp/cmux.sock.real".to_string());
-    
+
     let upstream_stream = match UnixStream::connect(&upstream_socket).await {
         Ok(s) => Some(s),
         Err(error) => {
@@ -278,7 +300,7 @@ async fn handle_agent_client(stream: UnixStream, state: Arc<DaemonState>) -> Res
             None
         }
     };
-    
+
     let mut upstream_writer = match upstream_stream {
         Some(s) => {
             let (_, w) = s.into_split();
@@ -420,7 +442,10 @@ async fn handle_capability_request<R: tokio::io::AsyncBufRead + Unpin>(
     Ok(())
 }
 
-async fn forward_to_upstream(writer: &mut tokio::net::unix::OwnedWriteHalf, raw_frame: &str) -> Result<()> {
+async fn forward_to_upstream(
+    writer: &mut tokio::net::unix::OwnedWriteHalf,
+    raw_frame: &str,
+) -> Result<()> {
     writer.write_all(raw_frame.as_bytes()).await?;
     writer.write_all(b"\n").await?;
     writer.flush().await?;
@@ -438,9 +463,24 @@ fn normalize_cmux_v2_frame(frame: &CmuxV2Frame) -> CapabilityRequest {
     .to_string();
 
     let payload = match frame.method.as_str() {
-        "surface.send_text" => frame.params.get("text").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-        "surface.send_key" => frame.params.get("key").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
-        "browser.navigate" => frame.params.get("url").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+        "surface.send_text" => frame
+            .params
+            .get("text")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        "surface.send_key" => frame
+            .params
+            .get("key")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        "browser.navigate" => frame
+            .params
+            .get("url")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
         _ => serde_json::to_string(&frame.params).unwrap_or_default(),
     };
     let cwd = frame
@@ -452,10 +492,18 @@ fn normalize_cmux_v2_frame(frame: &CmuxV2Frame) -> CapabilityRequest {
         .unwrap_or("cmux")
         .to_string();
 
-    CapabilityRequest { capability, payload, cwd }
+    CapabilityRequest {
+        capability,
+        payload,
+        cwd,
+    }
 }
 
-async fn handle_public_cmux_client(stream: UnixStream, state: Arc<DaemonState>, socket_path: String) -> Result<()> {
+async fn handle_public_cmux_client(
+    stream: UnixStream,
+    state: Arc<DaemonState>,
+    socket_path: String,
+) -> Result<()> {
     let creds = stream.peer_cred()?;
 
     if creds.uid() != state.allowed_uid {
@@ -557,69 +605,6 @@ async fn handle_public_cmux_client(stream: UnixStream, state: Arc<DaemonState>, 
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scanners::Pipeline;
-
-    fn dummy_request(capability: &str, payload: &str) -> CapabilityRequest {
-        CapabilityRequest {
-            capability: capability.to_string(),
-            payload: payload.to_string(),
-            cwd: "/tmp".to_string(),
-        }
-    }
-
-    #[test]
-    fn policy_blocks_browser_secrets() {
-        let req = dummy_request("browser.eval", "console.log(document.cookie);");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Block(t) => {
-                assert_eq!(t.rule_id, "SI-BROWSER-01");
-                assert_eq!(t.severity, Severity::Critical);
-            }
-            _ => panic!("Expected block"),
-        }
-    }
-
-    #[test]
-    fn policy_blocks_destructive_shell() {
-        let req = dummy_request("terminal.exec", "rm -rf /");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Block(t) => {
-                assert_eq!(t.rule_id, "SI-TERM-01");
-                assert_eq!(t.severity, Severity::High);
-            }
-            _ => panic!("Expected block"),
-        }
-    }
-
-    #[test]
-    fn policy_watches_sensitive_files() {
-        let req = dummy_request("terminal.read_file", "cat ~/.ssh/id_rsa");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Watch(t) => {
-                assert_eq!(t.rule_id, "SI-DATA-01");
-                assert_eq!(t.severity, Severity::Medium);
-            }
-            _ => panic!("Expected watch"),
-        }
-    }
-
-    #[test]
-    fn policy_allows_safe_commands() {
-        let req = dummy_request("terminal.exec", "ls -la");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Allow { .. } => {}
-            _ => panic!("Expected allow"),
-        }
-    }
-}
-
 fn build_incident(
     state: &DaemonState,
     identity_record: &IdentityRecord,
@@ -706,8 +691,8 @@ async fn handle_registration_client(stream: UnixStream, state: Arc<DaemonState>)
         bail!("Launcher disconnected before sending registration message.");
     };
 
-    let message: RegistrationMessage = serde_json::from_str(&line)
-        .context("Failed to decode launcher registration message")?;
+    let message: RegistrationMessage =
+        serde_json::from_str(&line).context("Failed to decode launcher registration message")?;
     let ack = register_agent(Arc::clone(&state), message).await;
 
     let mut stream = lines.into_inner();
@@ -797,7 +782,13 @@ async fn handle_ui_client(stream: UnixStream, state: Arc<DaemonState>) -> Result
     }
 
     println!("🖥  SwiftUI Dashboard connected.");
-    audit(&state, "ui_connected", "SwiftUI dashboard connected", None, None);
+    audit(
+        &state,
+        "ui_connected",
+        "SwiftUI dashboard connected",
+        None,
+        None,
+    );
 
     let (tx, mut rx) = mpsc::unbounded_channel();
     state.ui_clients.lock().await.push(tx.clone());
@@ -861,7 +852,13 @@ async fn handle_ui_client(stream: UnixStream, state: Arc<DaemonState>) -> Result
     }
 
     println!("🖥  SwiftUI Dashboard disconnected.");
-    audit(&state, "ui_disconnected", "SwiftUI dashboard disconnected", None, None);
+    audit(
+        &state,
+        "ui_disconnected",
+        "SwiftUI dashboard disconnected",
+        None,
+        None,
+    );
     Ok(())
 }
 
@@ -1008,5 +1005,68 @@ fn demo_incident(uid: u32) -> Incident {
             AllowedAction::Kill,
             AllowedAction::LlmJudge,
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scanners::Pipeline;
+
+    fn dummy_request(capability: &str, payload: &str) -> CapabilityRequest {
+        CapabilityRequest {
+            capability: capability.to_string(),
+            payload: payload.to_string(),
+            cwd: "/tmp".to_string(),
+        }
+    }
+
+    #[test]
+    fn policy_blocks_browser_secrets() {
+        let req = dummy_request("browser.eval", "console.log(document.cookie);");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Block(t) => {
+                assert_eq!(t.rule_id, "SI-BROWSER-01");
+                assert_eq!(t.severity, Severity::Critical);
+            }
+            _ => panic!("Expected block"),
+        }
+    }
+
+    #[test]
+    fn policy_blocks_destructive_shell() {
+        let req = dummy_request("terminal.exec", "rm -rf /");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Block(t) => {
+                assert_eq!(t.rule_id, "SI-TERM-01");
+                assert_eq!(t.severity, Severity::High);
+            }
+            _ => panic!("Expected block"),
+        }
+    }
+
+    #[test]
+    fn policy_watches_sensitive_files() {
+        let req = dummy_request("terminal.read_file", "cat ~/.ssh/id_rsa");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Watch(t) => {
+                assert_eq!(t.rule_id, "SI-DATA-01");
+                assert_eq!(t.severity, Severity::Medium);
+            }
+            _ => panic!("Expected watch"),
+        }
+    }
+
+    #[test]
+    fn policy_allows_safe_commands() {
+        let req = dummy_request("terminal.exec", "ls -la");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Allow { .. } => {}
+            _ => panic!("Expected allow"),
+        }
     }
 }

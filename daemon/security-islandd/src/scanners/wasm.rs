@@ -1,8 +1,8 @@
-use std::sync::Mutex;
-use extism::{Plugin, Manifest, Wasm};
-use plugin_api::{Scanner, CapabilityRequest, IncidentTemplate, ScannerStage};
-use shared::{IncidentState, Severity, control::AllowedAction};
+use extism::{Manifest, Plugin, Wasm};
+use plugin_api::{CapabilityRequest, IncidentTemplate, Scanner, ScannerStage};
 use serde::Deserialize;
+use shared::{control::AllowedAction, IncidentState, Severity};
+use std::sync::Mutex;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
