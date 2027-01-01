@@ -104,7 +104,7 @@ impl Review<'_> {
         reason: &'static str,
         command: &Command,
     ) {
-        let words: Vec<_> = command.words.iter().map(|w| w.text.as_str()).collect();
+        let words: Vec<_> = command.words.iter().map(Word::shown).collect();
         let mut text = words.join(" ");
         if text.chars().count() > 200 {
             text = text.chars().take(200).chain(['…']).collect();
