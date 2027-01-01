@@ -605,69 +605,6 @@ async fn handle_public_cmux_client(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::scanners::Pipeline;
-
-    fn dummy_request(capability: &str, payload: &str) -> CapabilityRequest {
-        CapabilityRequest {
-            capability: capability.to_string(),
-            payload: payload.to_string(),
-            cwd: "/tmp".to_string(),
-        }
-    }
-
-    #[test]
-    fn policy_blocks_browser_secrets() {
-        let req = dummy_request("browser.eval", "console.log(document.cookie);");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Block(t) => {
-                assert_eq!(t.rule_id, "SI-BROWSER-01");
-                assert_eq!(t.severity, Severity::Critical);
-            }
-            _ => panic!("Expected block"),
-        }
-    }
-
-    #[test]
-    fn policy_blocks_destructive_shell() {
-        let req = dummy_request("terminal.exec", "rm -rf /");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Block(t) => {
-                assert_eq!(t.rule_id, "SI-TERM-01");
-                assert_eq!(t.severity, Severity::High);
-            }
-            _ => panic!("Expected block"),
-        }
-    }
-
-    #[test]
-    fn policy_watches_sensitive_files() {
-        let req = dummy_request("terminal.read_file", "cat ~/.ssh/id_rsa");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Watch(t) => {
-                assert_eq!(t.rule_id, "SI-DATA-01");
-                assert_eq!(t.severity, Severity::Medium);
-            }
-            _ => panic!("Expected watch"),
-        }
-    }
-
-    #[test]
-    fn policy_allows_safe_commands() {
-        let req = dummy_request("terminal.exec", "ls -la");
-        let pipeline = Pipeline::new();
-        match pipeline.classify(&req) {
-            PolicyDecision::Allow { .. } => {}
-            _ => panic!("Expected allow"),
-        }
-    }
-}
-
 fn build_incident(
     state: &DaemonState,
     identity_record: &IdentityRecord,
@@ -1068,5 +1005,68 @@ fn demo_incident(uid: u32) -> Incident {
             AllowedAction::Kill,
             AllowedAction::LlmJudge,
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scanners::Pipeline;
+
+    fn dummy_request(capability: &str, payload: &str) -> CapabilityRequest {
+        CapabilityRequest {
+            capability: capability.to_string(),
+            payload: payload.to_string(),
+            cwd: "/tmp".to_string(),
+        }
+    }
+
+    #[test]
+    fn policy_blocks_browser_secrets() {
+        let req = dummy_request("browser.eval", "console.log(document.cookie);");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Block(t) => {
+                assert_eq!(t.rule_id, "SI-BROWSER-01");
+                assert_eq!(t.severity, Severity::Critical);
+            }
+            _ => panic!("Expected block"),
+        }
+    }
+
+    #[test]
+    fn policy_blocks_destructive_shell() {
+        let req = dummy_request("terminal.exec", "rm -rf /");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Block(t) => {
+                assert_eq!(t.rule_id, "SI-TERM-01");
+                assert_eq!(t.severity, Severity::High);
+            }
+            _ => panic!("Expected block"),
+        }
+    }
+
+    #[test]
+    fn policy_watches_sensitive_files() {
+        let req = dummy_request("terminal.read_file", "cat ~/.ssh/id_rsa");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Watch(t) => {
+                assert_eq!(t.rule_id, "SI-DATA-01");
+                assert_eq!(t.severity, Severity::Medium);
+            }
+            _ => panic!("Expected watch"),
+        }
+    }
+
+    #[test]
+    fn policy_allows_safe_commands() {
+        let req = dummy_request("terminal.exec", "ls -la");
+        let pipeline = Pipeline::new();
+        match pipeline.classify(&req) {
+            PolicyDecision::Allow { .. } => {}
+            _ => panic!("Expected allow"),
+        }
     }
 }
