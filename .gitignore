@@ -35,8 +35,6 @@ credentials.json
 target/
 daemon/target/
 
-# Project Specific
-/docs/*
-!/docs/hackathon-presentation.md
+# Local agent instructions
 agents.md
 AGENTS.md
