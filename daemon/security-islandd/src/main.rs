@@ -1,19 +1,9 @@
 use anyhow::Result;
-use security_islandd::{config::Config, run, scanners::Pipeline, setup};
+use security_islandd::{config::Config, run, scanners::Pipeline};
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    // SAFETY: getuid has no preconditions and can't fail.
-    let uid = unsafe { libc::getuid() };
-    let config = Config::from_env(uid);
-
-    if let Err(error) = setup::ensure_cmux_config(uid) {
-        eprintln!("cannot update the cmux config: {error}");
-    }
-    if let Err(error) = setup::ensure_shims(uid) {
-        eprintln!("cannot install the agent shims: {error}");
-    }
-
+    let config = Config::from_env();
     println!(
         "Security Island is listening in {}",
         config.runtime_dir.display()

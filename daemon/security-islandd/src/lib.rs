@@ -6,19 +6,19 @@ mod cmux;
 pub mod config;
 mod dashboard;
 mod incidents;
+mod peer;
 mod process;
 mod registration;
 pub mod scanners;
-pub mod setup;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use audit::AuditLog;
 use config::Config;
 use incidents::Incidents;
 use scanners::Pipeline;
 use std::fs::Permissions;
 use std::future::Future;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::net::{UnixListener, UnixStream};
@@ -35,18 +35,18 @@ pub struct Daemon {
 
 /// Binds the daemon's sockets and serves them until the process ends.
 pub async fn run(config: Config, pipeline: Pipeline) -> Result<()> {
-    std::fs::create_dir_all(&config.runtime_dir)
-        .with_context(|| format!("cannot create {}", config.runtime_dir.display()))?;
-    std::fs::set_permissions(&config.runtime_dir, Permissions::from_mode(0o700))
-        .with_context(|| format!("cannot secure {}", config.runtime_dir.display()))?;
+    create_private_dir(&config.runtime_dir)
+        .with_context(|| format!("cannot use {}", config.runtime_dir.display()))?;
+    if config.upstream.starts_with(&config.runtime_dir) {
+        bail!("{} is this daemon's own socket", config.upstream.display());
+    }
 
     let control = bind(&config.control_socket())?;
     let registration = bind(&config.registration_socket())?;
     let public = bind(&config.public_socket())?;
 
     let daemon = Arc::new(Daemon {
-        // SAFETY: getuid has no preconditions and can't fail.
-        uid: unsafe { libc::getuid() },
+        uid: shared::user_id(),
         audit: AuditLog::open(&config.audit_log)
             .with_context(|| format!("cannot open {}", config.audit_log.display()))?,
         incidents: Incidents::default(),
@@ -63,6 +63,21 @@ pub async fn run(config: Config, pipeline: Pipeline) -> Result<()> {
         accept(registration, Arc::clone(&daemon), registration::serve),
         accept(public, daemon, registration::serve_public),
     )?;
+    Ok(())
+}
+
+/// Creates the folder, or accepts an existing one only if this user owns it.
+/// Anyone can create a folder in /tmp, including one that waits for us.
+fn create_private_dir(path: &Path) -> Result<()> {
+    match std::fs::DirBuilder::new().mode(0o700).create(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error.into()),
+        _ => {}
+    }
+    let found = std::fs::symlink_metadata(path)?;
+    if !found.is_dir() || found.uid() != shared::user_id() {
+        bail!("another user controls it");
+    }
+    std::fs::set_permissions(path, Permissions::from_mode(0o700))?;
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 pub mod control;
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,47 +72,40 @@ pub struct Incident {
     pub allowed_actions: Vec<control::AllowedAction>,
 }
 
+/// What the launcher tells the daemon. The connection stays open for as long
+/// as the agent runs, and closing it ends the agent's access.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SecurityIdentifyParams {
-    pub agent_id: String,
-    pub session_nonce: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SecurityIdentifyHandshake {
-    pub method: String,
-    pub params: SecurityIdentifyParams,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LauncherMessage {
+    Register { program: String },
+    Started { pid: i32 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct IdentityRecord {
-    pub agent_id: String,
-    pub session_nonce: String,
-    pub uid: u32,
-    pub socket_dir: String,
-    pub socket_path: String,
-    pub pid: Option<u32>,
-    pub pgid: Option<u32>,
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum LauncherReply {
+    Registered {
+        agent_id: String,
+        socket_path: PathBuf,
+    },
+    Ready,
+    Refused {
+        reason: String,
+    },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
-pub enum RegistrationMessage {
-    RegisterAgent(IdentityRecord),
-    AgentStarted(IdentityRecord),
+/// The folder that holds the daemon's sockets.
+///
+/// It is under /tmp because macOS limits a socket path to 104 bytes, which
+/// its per-user folders nearly use up. The daemon checks who owns it.
+pub fn runtime_dir() -> PathBuf {
+    match std::env::var_os("SECURITY_ISLAND_RUNTIME_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => PathBuf::from(format!("/tmp/security-island-{}", user_id())),
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RegistrationAck {
-    pub accepted: bool,
-    pub message: Option<String>,
+pub fn user_id() -> u32 {
+    // SAFETY: getuid has no preconditions and can't fail.
+    unsafe { libc::getuid() }
 }
-
-pub fn hash_session_nonce(session_nonce: &str) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(session_nonce.as_bytes());
-    hex::encode(hasher.finalize())
-}
-
-#[cfg(target_os = "macos")]
-pub mod darwin;

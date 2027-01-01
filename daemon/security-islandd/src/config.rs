@@ -14,13 +14,16 @@ pub struct Config {
 }
 
 impl Config {
-    pub fn from_env(uid: u32) -> Self {
+    pub fn from_env() -> Self {
         let path = |name: &str| std::env::var_os(name).map(PathBuf::from);
-        let runtime_dir = PathBuf::from(format!("/tmp/security-island/{uid}"));
+        let runtime_dir = shared::runtime_dir();
 
         Self {
-            upstream: path("SECURITY_ISLAND_UPSTREAM_CMUX_SOCKET")
-                .unwrap_or_else(|| PathBuf::from("/tmp/cmux.sock.real")),
+            // cmux sets CMUX_SOCKET_PATH in its own terminals, which is where
+            // the daemon has to run for cmux to accept it.
+            upstream: path("SECURITY_ISLAND_CMUX_SOCKET")
+                .or_else(|| path("CMUX_SOCKET_PATH"))
+                .unwrap_or_else(|| PathBuf::from("/tmp/cmux.sock")),
             audit_log: runtime_dir.join("audit.jsonl"),
             decision_timeout: std::env::var("SECURITY_ISLAND_DECISION_TIMEOUT_SECS")
                 .ok()

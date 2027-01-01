@@ -87,6 +87,14 @@ impl Incidents {
         }));
     }
 
+    /// Drops what an agent left behind, so a later Kill can't reach whatever
+    /// process has been given its ID since.
+    pub fn forget_agent(&self, agent_id: &str) {
+        self.lock()
+            .open
+            .retain(|o| o.incident.actor.agent_id != agent_id || o.decide.is_some());
+    }
+
     /// Registers a dashboard and sends it everything that is still open, so
     /// one that starts late still sees a request that is waiting for it.
     pub fn subscribe(&self) -> mpsc::UnboundedReceiver<ControlMessage> {

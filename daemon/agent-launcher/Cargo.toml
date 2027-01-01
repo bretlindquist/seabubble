@@ -3,11 +3,12 @@ name = "agent-launcher"
 version = "0.1.0"
 edition = "2021"
 
+[[bin]]
+name = "security-island"
+path = "src/main.rs"
+
 [dependencies]
-uuid.workspace = true
 anyhow.workspace = true
+libc.workspace = true
 serde_json.workspace = true
-libc = "0.2"
-sha2.workspace = true
-hex = "0.4"
 shared = { path = "../shared" }
