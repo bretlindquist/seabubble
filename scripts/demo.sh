@@ -2,22 +2,25 @@
 # Runs the firewall between a stand-in agent and a stand-in cmux.
 # Open the app in another terminal first to decide for yourself:
 #   swift run SecurityIslandApp
-# Without it, held requests are denied after 15 seconds.
+# Without it, held requests are denied after 30 seconds.
 set -euo pipefail
 cd "$(dirname "$0")/../daemon"
 
 cargo build --quiet --bins --examples
 bin=$PWD/target/debug
 cmux=/tmp/security-island-demo-$$.sock
-trap 'kill $(jobs -p) 2>/dev/null; wait 2>/dev/null; rm -f "$cmux"' EXIT
+pids=()
+trap 'kill "${pids[@]}" 2>/dev/null; rm -f "$cmux"' EXIT
 
-cargo run --quiet --example demo -- cmux "$cmux" &
-SECURITY_ISLAND_CMUX_SOCKET=$cmux SECURITY_ISLAND_DECISION_TIMEOUT_SECS=${SECURITY_ISLAND_DECISION_TIMEOUT_SECS:-15} "$bin/security-islandd" &
+"$bin/examples/demo" cmux "$cmux" &
+pids+=($!); disown
+SECURITY_ISLAND_CMUX_SOCKET=$cmux SECURITY_ISLAND_DECISION_TIMEOUT_SECS=${SECURITY_ISLAND_DECISION_TIMEOUT_SECS:-30} "$bin/security-islandd" &
+pids+=($!); disown
 sleep 1
 
 agent() {
   echo
-  "$bin/security-island" bash -c 'cargo run --quiet --example demo -- send "$0"' "$1"
+  "$bin/security-island" "$bin/examples/demo" send "$1"
 }
 agent 'ls -la'
 agent 'rm -rf node_modules'
